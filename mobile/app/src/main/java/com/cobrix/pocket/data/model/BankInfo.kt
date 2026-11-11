@@ -89,9 +89,9 @@ enum class BankCode(
         country = CountryCode.VE
     ),
     UBII(
-        sudebanCode = "0178",
-        displayName = "Ubii App",
-        defaultKeywords = listOf("ubii", "ubiipagos", "pago móvil", "pago movil", "0178"),
+        sudebanCode = "0104",
+        displayName = "Ubii App (BVC)",
+        defaultKeywords = listOf("ubii", "ubiipagos", "pago móvil", "pago movil", "0104"),
         knownPackageNames = listOf(
             "ubii.ubiipagos.com.ubiiapp",
             "com.ubiipagos.ubii",
@@ -258,7 +258,7 @@ object BankCatalog {
         BankCatalogEntry("0105", "Banco Mercantil", true, CountryCode.VE),
         BankCatalogEntry("0191", "Banco Nacional de Crédito (BNC)", true, CountryCode.VE),
         BankCatalogEntry("0172", "Bancamiga", true, CountryCode.VE),
-        BankCatalogEntry("0178", "Ubii App", true, CountryCode.VE)
+        BankCatalogEntry("0104", "Ubii App (BVC)", true, CountryCode.VE)
     )
 
     val CO_BANKS = listOf(
@@ -314,7 +314,8 @@ object BankCatalog {
 
     fun getShortName(code: String): String {
         return when (code.uppercase()) {
-            "0178" -> "Ubii App"
+            "0104" -> "Ubii App"
+            "0178" -> "N58 Banco"
             "0134" -> "Banesco"
             "0102" -> "BDV"
             "0105" -> "Mercantil"
@@ -330,7 +331,6 @@ object BankCatalog {
             "0115" -> "Exterior"
             "0156" -> "100% Banco"
             "0171" -> "Activo"
-            "0104" -> "Venezolano de Crédito"
             "CO_NEQUI" -> "Nequi"
             "CO_DAVI" -> "DaviPlata"
             "CO_BCOL" -> "Bancolombia"
@@ -350,7 +350,7 @@ object BankCatalog {
 
     fun getBrandColor(code: String): Int {
         return when (code.uppercase()) {
-            "0178" -> android.graphics.Color.parseColor("#00B2FE") // Ubii Cyan
+            "0104" -> android.graphics.Color.parseColor("#00B2FE") // Ubii / BVC Cyan
             "0134" -> android.graphics.Color.parseColor("#00875A") // Banesco Green
             "0102" -> android.graphics.Color.parseColor("#D32F2F") // BDV Red
             "0105" -> android.graphics.Color.parseColor("#0052FF") // Mercantil Blue

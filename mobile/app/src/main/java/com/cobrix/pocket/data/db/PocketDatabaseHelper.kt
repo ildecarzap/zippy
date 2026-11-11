@@ -305,6 +305,73 @@ class PocketDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
         return Triple(totalIncome, totalExpense, incomeCount)
     }
 
+    data class PeriodFinancialSummary(
+        val localIncome: Double,
+        val localExpense: Double,
+        val totalIncomeCount: Int,
+        val cryptoIncomeUsd: Double,
+        val cryptoExpenseUsd: Double,
+        val cryptoIncomeCount: Int
+    ) {
+        val netLocal: Double get() = localIncome - localExpense
+        val netCryptoUsd: Double get() = cryptoIncomeUsd - cryptoExpenseUsd
+    }
+
+    /**
+     * Calcula los totales de ingresos y gastos separando opcionalmente las operaciones Cripto (USDT)
+     * de la moneda local (vital en Colombia y Argentina donde no existe tasa BCV automática).
+     */
+    fun getPeriodFinancialSummary(
+        startOfDay: Long,
+        endOfDay: Long,
+        excludeCryptoFromLocal: Boolean
+    ): PeriodFinancialSummary {
+        var localIncome = 0.0
+        var localExpense = 0.0
+        var totalIncomeCount = 0
+        var cryptoIncomeUsd = 0.0
+        var cryptoExpenseUsd = 0.0
+        var cryptoIncomeCount = 0
+
+        val transactions = getTransactionsBetween(startOfDay, endOfDay)
+        for (tx in transactions) {
+            val isCrypto = tx.bankCode.equals("BINANCE", ignoreCase = true) ||
+                tx.category.contains("Binance", ignoreCase = true) ||
+                tx.category.contains("Cripto", ignoreCase = true)
+
+            if (tx.type == TransactionType.INCOME) {
+                totalIncomeCount++
+                if (isCrypto) {
+                    cryptoIncomeUsd += tx.amountUsd
+                    cryptoIncomeCount++
+                    if (!excludeCryptoFromLocal) {
+                        localIncome += tx.amount
+                    }
+                } else {
+                    localIncome += tx.amount
+                }
+            } else {
+                if (isCrypto) {
+                    cryptoExpenseUsd += tx.amountUsd
+                    if (!excludeCryptoFromLocal) {
+                        localExpense += tx.amount
+                    }
+                } else {
+                    localExpense += tx.amount
+                }
+            }
+        }
+
+        return PeriodFinancialSummary(
+            localIncome = localIncome,
+            localExpense = localExpense,
+            totalIncomeCount = totalIncomeCount,
+            cryptoIncomeUsd = cryptoIncomeUsd,
+            cryptoExpenseUsd = cryptoExpenseUsd,
+            cryptoIncomeCount = cryptoIncomeCount
+        )
+    }
+
     /**
      * Retorna todas las transacciones ordenadas cronológicamente para respaldos completos.
      */

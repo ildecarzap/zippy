@@ -204,6 +204,11 @@
                 {% if device.pending_payment_token %}
                 <br><span class="badge" style="background: #E8F5E9; color: #1B5E20; border: 1px solid #A5D6A7; font-size: 0.72rem; margin-top: 4px; display: inline-block;" title="Enlace de pago CobrixPay generado y activo">🔗 Link Activo</span>
                 {% endif %}
+                {% if device.mirror_role == 'OWNER' %}
+                <br><span class="badge" style="background: #E0F2FE; color: #0369A1; border: 1px solid #7DD3FC; font-size: 0.70rem; margin-top: 4px; display: inline-block;" title="Teléfono Dueño Emisor de Caja Espejo">🪞 Emisor (Dueño)</span>
+                {% elif device.mirror_role == 'CASHIER' %}
+                <br><span class="badge" style="background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; font-size: 0.70rem; margin-top: 4px; display: inline-block;" title="Caja Espejo Receptora vinculada">🪞 Caja Espejo</span>
+                {% endif %}
               </td>
 
               <!-- Estado -->
@@ -419,6 +424,29 @@
               <button type="submit" class="btn btn-primary btn-sm">💾 Guardar País</button>
             </form>
           </div>
+        </div>
+
+        <!-- Modo Caja Espejo A Demanda (Atención al Cliente) -->
+        <div style="background: var(--color-surface-soft); padding: 14px; border-radius: 8px; border: 1px solid var(--color-border); margin-bottom: 18px;">
+          <h4 style="font-size: 0.85rem; font-weight: 700; margin-bottom: 4px; text-transform: uppercase; color: var(--color-text-muted);">🪞 Modo Caja Espejo (Solo a Demanda)</h4>
+          <small style="font-size: 0.78rem; color: var(--color-text-light); display: block; margin-bottom: 10px;">Permite retransmitir pagos del teléfono del Dueño a una Caja receptora en tiempo real.</small>
+          <div id="udMirrorSummary" style="font-size: 0.82rem; margin-bottom: 10px; color: var(--color-text-main);"></div>
+          <form id="udFormMirror" method="POST" action="" style="display: flex; flex-direction: column; gap: 10px;">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+              <select id="udMirrorRole" name="mirror_role" class="form-control" style="flex: 1; min-width: 190px; padding: 6px 10px; font-size: 0.86rem; font-weight: 600;" onchange="toggleMirrorOwnerSelect()">
+                <option value="NONE">🚫 Desactivado (Normal)</option>
+                <option value="OWNER">📱 Teléfono Principal (Dueño Emisor)</option>
+                <option value="CASHIER">🖥️ Teléfono de Caja (Receptor Espejo)</option>
+              </select>
+              <select id="udMirrorOwnerSelect" name="mirror_owner_device_id" class="form-control" style="flex: 1.4; min-width: 220px; padding: 6px 10px; font-size: 0.85rem; display: none;">
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm">💾 Guardar Espejo</button>
+            </div>
+            <label id="udMirrorReadOnlyWrap" style="display: none; font-size: 0.82rem; color: var(--color-text-main); align-items: center; gap: 6px; cursor: pointer;">
+              <input type="checkbox" id="udMirrorReadOnly" name="mirror_read_only" value="true" checked>
+              🔒 Bloquear borrado y edición en esta Caja (Solo lectura anti-fraude)
+            </label>
+          </form>
         </div>
 
         <!-- Acciones Directas sobre la Licencia -->
@@ -673,6 +701,34 @@
         document.getElementById('udFormToggle').action = `/${secretPath}/licenses/${d.id}/toggle-status`;
         document.getElementById('udFormChangeCountry').action = `/${secretPath}/licenses/${d.id}/change-country`;
         document.getElementById('udCountrySelect').value = (d.country_code || 'VE').toUpperCase();
+
+        // Poblar Modo Caja Espejo
+        document.getElementById('udFormMirror').action = `/${secretPath}/licenses/${d.id}/configure-mirror`;
+        const mirrorRoleSel = document.getElementById('udMirrorRole');
+        const mirrorOwnerSel = document.getElementById('udMirrorOwnerSelect');
+        const mirrorRoCb = document.getElementById('udMirrorReadOnly');
+        mirrorRoleSel.value = d.mirror_role || 'NONE';
+        mirrorRoCb.checked = (d.mirror_read_only !== false);
+        mirrorOwnerSel.innerHTML = '<option value="">-- Selecciona Teléfono Dueño --</option>';
+        (d.available_owners || []).forEach(o => {
+          const opt = document.createElement('option');
+          opt.value = o.device_id;
+          opt.textContent = `${o.is_owner ? '📱 ' : ''}${o.merchant_name} (${o.phone || o.device_id.slice(0, 8)})`;
+          if (o.device_id === d.mirror_owner_device_id) opt.selected = true;
+          mirrorOwnerSel.appendChild(opt);
+        });
+        const mirrorSummary = document.getElementById('udMirrorSummary');
+        if (d.mirror_role === 'OWNER') {
+          const cnt = (d.linked_cashiers || []).length;
+          const names = (d.linked_cashiers || []).map(c => c.merchant_name).join(', ');
+          mirrorSummary.innerHTML = `✅ <b>Rol Dueño Emisor</b> • Cajas vinculadas: <b>${cnt}</b>${cnt > 0 ? ' (' + names + ')' : ''}`;
+        } else if (d.mirror_role === 'CASHIER') {
+          mirrorSummary.innerHTML = `✅ <b>Rol Caja Espejo</b> • Conectada a: <b>${d.mirror_owner_name || d.mirror_owner_device_id}</b>`;
+        } else {
+          mirrorSummary.innerHTML = `ℹ️ Operando de forma independiente (sin Caja Espejo).`;
+        }
+        toggleMirrorOwnerSelect();
+
         document.getElementById('udBtnToggleStatus').innerText = d.is_active ? '🔒 Suspender' : '🔓 Activar';
 
         const txContainer = document.getElementById('udTransactionsContainer');
@@ -700,6 +756,21 @@
 
     function closeUserDetailsModal() {
       document.getElementById('userDetailsModal').style.display = 'none';
+    }
+
+    function toggleMirrorOwnerSelect() {
+      const role = document.getElementById('udMirrorRole').value;
+      const ownerSel = document.getElementById('udMirrorOwnerSelect');
+      const roWrap = document.getElementById('udMirrorReadOnlyWrap');
+      if (role === 'CASHIER') {
+        ownerSel.style.display = 'block';
+        ownerSel.required = true;
+        roWrap.style.display = 'flex';
+      } else {
+        ownerSel.style.display = 'none';
+        ownerSel.required = false;
+        roWrap.style.display = 'none';
+      }
     }
 
     function copyUdActivationCode() {

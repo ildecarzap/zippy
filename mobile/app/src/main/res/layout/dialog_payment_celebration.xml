@@ -84,6 +84,23 @@
                 android:textStyle="bold"
                 android:textSize="16sp" />
 
+            <!-- Alerta de Pago Incompleto (Solo visible si el cliente pagó menos del monto solicitado en caja) -->
+            <TextView
+                android:id="@+id/tvCelebrationIncompleteWarning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:background="@drawable/bg_badge_rounded"
+                android:backgroundTint="#FEF3C7"
+                android:text="⚠️ Pago menor al solicitado en caja"
+                android:textColor="#B45309"
+                android:textStyle="bold"
+                android:textSize="12.5sp"
+                android:gravity="center"
+                android:visibility="gone" />
+
             <!-- Fila de Detalles: Banco y Referencia -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
@@ -180,11 +197,26 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Botón 1-Toque para enviar Recibo por WhatsApp -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCelebrationSendReceipt"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="14dp"
+                android:text="🧾 Enviar Recibo por WhatsApp"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/white"
+                android:backgroundTint="#00875A"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                app:cornerRadius="12dp" />
+
             <!-- Nota de Cierre Automático / Toque -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="10dp"
                 android:text="✨ Toca en cualquier parte para continuar"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />

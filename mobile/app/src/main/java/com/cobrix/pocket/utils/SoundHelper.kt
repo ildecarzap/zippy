@@ -232,6 +232,17 @@ class SoundHelper(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     /**
+     * Advierte por voz si el monto recibido es inferior al monto solicitado en caja.
+     */
+    fun announceIncompletePayment(received: Double, missing: Double, isCrypto: Boolean = false) {
+        val currencyWord = if (isCrypto) "dólares" else PreferencesHelper.getCountryProfile(context).localCurrencyVoiceName
+        val recStr = if (received % 1.0 == 0.0) String.format(Locale.US, "%.0f", received) else String.format(Locale.US, "%.2f", received)
+        val missStr = if (missing % 1.0 == 0.0) String.format(Locale.US, "%.0f", missing) else String.format(Locale.US, "%.2f", missing)
+        val phrase = "Atención. Pago incompleto de $recStr $currencyWord. Faltan $missStr."
+        speakOrQueue(phrase, "PAYMENT_INCOMPLETE_ANNOUNCE")
+    }
+
+    /**
      * Anuncia el egreso o gasto registrado por voz.
      */
     fun announceExpense(amount: Double) {

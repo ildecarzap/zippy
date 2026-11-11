@@ -19,25 +19,38 @@ logger = logging.getLogger("zeasy.main")
 try:
     Base.metadata.create_all(bind=engine)
     
-    # Asegurar columnas de prevención de spam, enlaces activos y código de activación
-    from sqlalchemy import text
-    with engine.connect() as conn:
-        conn.execute(text("""
-            ALTER TABLE zippy_device_licenses ADD COLUMN IF NOT EXISTS pending_debt_id INTEGER;
-            ALTER TABLE zippy_device_licenses ADD COLUMN IF NOT EXISTS pending_payment_token VARCHAR(200);
-            ALTER TABLE zippy_device_licenses ADD COLUMN IF NOT EXISTS pending_payment_url VARCHAR(500);
-            ALTER TABLE zippy_device_licenses ADD COLUMN IF NOT EXISTS pending_link_expires_at TIMESTAMP WITH TIME ZONE;
-            ALTER TABLE zippy_device_licenses ADD COLUMN IF NOT EXISTS activation_code VARCHAR(50);
-            ALTER TABLE zippy_device_licenses ADD COLUMN IF NOT EXISTS country_code VARCHAR(10) DEFAULT 'VE';
-            CREATE INDEX IF NOT EXISTS ix_zippy_device_licenses_activation_code ON zippy_device_licenses (activation_code);
-            CREATE TABLE IF NOT EXISTS zippy_system_settings (
-                key VARCHAR(100) PRIMARY KEY,
-                value VARCHAR(500) NOT NULL,
-                description VARCHAR(255),
-                updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-            );
-        """))
-        conn.commit()
+    # Asegurar columnas evolutivas de forma compatible con PostgreSQL y SQLite
+    from sqlalchemy import text, inspect
+    inspector = inspect(engine)
+    if inspector.has_table("zippy_device_licenses"):
+        existing_cols = {c["name"] for c in inspector.get_columns("zippy_device_licenses")}
+        migrations = [
+            ("pending_debt_id", "INTEGER"),
+            ("pending_payment_token", "VARCHAR(200)"),
+            ("pending_payment_url", "VARCHAR(500)"),
+            ("pending_link_expires_at", "TIMESTAMP"),
+            ("activation_code", "VARCHAR(50)"),
+            ("country_code", "VARCHAR(10) DEFAULT 'VE'"),
+            ("mirror_role", "VARCHAR(20) NOT NULL DEFAULT 'NONE'"),
+            ("mirror_owner_device_id", "VARCHAR(100)"),
+            ("mirror_read_only", "BOOLEAN NOT NULL DEFAULT TRUE"),
+            ("mirror_owner_last_seen_at", "TIMESTAMP"),
+        ]
+        with engine.connect() as conn:
+            for col_name, col_def in migrations:
+                if col_name not in existing_cols:
+                    conn.execute(text(f"ALTER TABLE zippy_device_licenses ADD COLUMN {col_name} {col_def}"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_zippy_device_licenses_activation_code ON zippy_device_licenses (activation_code)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_zippy_device_licenses_mirror_owner ON zippy_device_licenses (mirror_owner_device_id)"))
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS zippy_system_settings (
+                    key VARCHAR(100) PRIMARY KEY,
+                    value VARCHAR(500) NOT NULL,
+                    description VARCHAR(255),
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """))
+            conn.commit()
     
     logger.info("✅ Tablas de Zeasy creadas/verificadas en la base de datos.")
     

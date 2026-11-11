@@ -21,7 +21,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.cobrix.pocket.R
 import com.cobrix.pocket.databinding.ActivityFullScreenQrBinding
-import com.cobrix.pocket.databinding.DialogPaymentCelebrationBinding
 import com.cobrix.pocket.service.PocketNotificationListenerService
 import com.cobrix.pocket.utils.PreferencesHelper
 import java.util.Locale
@@ -48,11 +47,13 @@ class FullScreenQrActivity : AppCompatActivity() {
                 val ref = intent.getStringExtra(PocketNotificationListenerService.EXTRA_REF) ?: ""
                 val bank = intent.getStringExtra(PocketNotificationListenerService.EXTRA_BANK) ?: ""
                 val phone = intent.getStringExtra(PocketNotificationListenerService.EXTRA_PHONE) ?: ""
+                val expectedAmt = intent.getDoubleExtra(PocketNotificationListenerService.EXTRA_EXPECTED_AMOUNT, 0.0)
+                val missingAmt = intent.getDoubleExtra(PocketNotificationListenerService.EXTRA_MISSING_AMOUNT, 0.0)
 
                 runOnUiThread {
                     PreferencesHelper.getAndClearPendingCelebration(this@FullScreenQrActivity)
                     if (PreferencesHelper.isCelebrationScreenEnabled(this@FullScreenQrActivity) && (amount > 0.0 || amountUsd > 0.0)) {
-                        showPaymentCelebrationAndFinish(amount, ref, bank, phone, amountUsd, isCrypto)
+                        showPaymentCelebrationAndFinish(amount, ref, bank, phone, amountUsd, isCrypto, expectedAmt, missingAmt)
                     } else {
                         finish()
                     }
@@ -158,7 +159,16 @@ class FullScreenQrActivity : AppCompatActivity() {
         if (PreferencesHelper.isCelebrationScreenEnabled(this)) {
             val pending = PreferencesHelper.getAndClearPendingCelebration(this)
             if (pending != null && (pending.amount > 0.0 || pending.amountUsd > 0.0)) {
-                showPaymentCelebrationAndFinish(pending.amount, pending.ref, pending.bank, pending.phone, pending.amountUsd, pending.isCrypto)
+                showPaymentCelebrationAndFinish(
+                    amount = pending.amount,
+                    ref = pending.ref,
+                    bank = pending.bank,
+                    phone = pending.phone,
+                    amountUsd = pending.amountUsd,
+                    isCrypto = pending.isCrypto,
+                    expectedAmount = pending.expectedAmount,
+                    missingAmount = pending.missingAmount
+                )
                 return
             }
         }
@@ -189,70 +199,26 @@ class FullScreenQrActivity : AppCompatActivity() {
         bank: String,
         phone: String,
         amountUsd: Double = 0.0,
-        isCrypto: Boolean = false
+        isCrypto: Boolean = false,
+        expectedAmount: Double = 0.0,
+        missingAmount: Double = 0.0
     ) {
-        celebrationDialog?.dismiss()
-        celebrationDismissHandler.removeCallbacksAndMessages(null)
-
-        val dialogBinding = DialogPaymentCelebrationBinding.inflate(layoutInflater)
-        val profile = PreferencesHelper.getUserProfile(this)
-        val countryProfile = PreferencesHelper.getCountryProfile(this)
-
-        val isCryptoPayment = isCrypto || bank.contains("Binance", ignoreCase = true) || bank.contains("Cripto", ignoreCase = true)
-        if (isCryptoPayment && amountUsd > 0.0) {
-            dialogBinding.tvCelebrationAmountVes.text = String.format(Locale.US, "$%.2f USDT", amountUsd)
-            dialogBinding.tvCelebrationAmountUsd.text = if (countryProfile.supportsExchangeRate) {
-                String.format(Locale.US, "≈ Bs. %.2f (Tasa %.2f)", amount, profile.bcvRate)
-            } else {
-                "Binance Pay (USDT)"
+        celebrationDialog = CelebrationDialogHelper.show(
+            activity = this,
+            handler = celebrationDismissHandler,
+            previousDialog = celebrationDialog,
+            amount = amount,
+            ref = ref,
+            bank = bank,
+            phone = phone,
+            amountUsd = amountUsd,
+            isCrypto = isCrypto,
+            expectedAmount = expectedAmount,
+            missingAmount = missingAmount,
+            onFinished = {
+                celebrationDialog = null
+                finish()
             }
-        } else if (!countryProfile.supportsExchangeRate) {
-            dialogBinding.tvCelebrationAmountVes.text = String.format(Locale.US, "%s %.2f", countryProfile.localCurrencySymbol, amount)
-            dialogBinding.tvCelebrationAmountUsd.text = "${countryProfile.flagEmoji} ${countryProfile.displayName} (${countryProfile.localCurrencyCode})"
-        } else {
-            val calcUsd = if (profile.bcvRate > 0) amount / profile.bcvRate else 0.0
-            dialogBinding.tvCelebrationAmountVes.text = String.format(Locale.US, "Bs. %.2f", amount)
-            dialogBinding.tvCelebrationAmountUsd.text = String.format(Locale.US, "≈ $%.2f USD (Tasa %.2f)", calcUsd, profile.bcvRate)
-        }
-        dialogBinding.tvCelebrationBank.text = bank.ifEmpty { profile.bankName }
-        dialogBinding.tvCelebrationRef.text = if (ref.isNotEmpty()) "Ref: •••• $ref" else "Ref confirmada"
-
-        if (phone.isNotBlank()) {
-            dialogBinding.layoutCelebrationPhone.visibility = View.VISIBLE
-            dialogBinding.tvCelebrationPhone.text = phone
-        } else {
-            dialogBinding.layoutCelebrationPhone.visibility = View.GONE
-        }
-
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogBinding.root)
-            .setCancelable(true)
-            .create()
-
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        dialogBinding.layoutCelebrationRoot.setOnClickListener {
-            dialog.dismiss()
-        }
-
-        dialog.setOnDismissListener {
-            dialogBinding.confettiView.stopConfetti()
-            celebrationDismissHandler.removeCallbacksAndMessages(null)
-            celebrationDialog = null
-            finish()
-        }
-
-        celebrationDialog = dialog
-        dialog.show()
-
-        // Disparar confetis
-        dialogBinding.confettiView.startConfetti()
-
-        // Auto-cerrar tras 3.8 segundos y finalizar pantalla para volver a caja
-        celebrationDismissHandler.postDelayed({
-            if (!isFinishing && !isDestroyed && dialog.isShowing) {
-                dialog.dismiss()
-            }
-        }, 3800)
+        )
     }
 }

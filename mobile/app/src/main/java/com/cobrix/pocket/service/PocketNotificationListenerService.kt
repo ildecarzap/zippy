@@ -31,6 +31,12 @@ import com.cobrix.pocket.utils.LicenseManager
 import com.cobrix.pocket.utils.PlanCapabilityManager
 import com.cobrix.pocket.utils.PreferencesHelper
 import com.cobrix.pocket.utils.SoundHelper
+import com.cobrix.pocket.utils.ZeasySyncManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 class PocketNotificationListenerService : NotificationListenerService() {
@@ -39,6 +45,7 @@ class PocketNotificationListenerService : NotificationListenerService() {
     private var soundHelper: SoundHelper? = null
     private val parserRouter = MultibankParserRouter()
     private var paymentWakeLock: PowerManager.WakeLock? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
         private const val TAG = "PocketNotiListener"
@@ -51,6 +58,8 @@ class PocketNotificationListenerService : NotificationListenerService() {
         const val EXTRA_PHONE = "extra_phone"
         const val EXTRA_RECONCILED_DEBTOR = "extra_reconciled_debtor"
         const val EXTRA_IS_OUTGOING = "extra_is_outgoing"
+        const val EXTRA_EXPECTED_AMOUNT = "extra_expected_amount"
+        const val EXTRA_MISSING_AMOUNT = "extra_missing_amount"
         private const val CHANNEL_ID = "cobrix_pocket_alerts"
         private const val CHANNEL_FOREGROUND_ID = "zeasy_shift_foreground_service"
         private const val FOREGROUND_NOTIFICATION_ID = 9010
@@ -189,6 +198,7 @@ class PocketNotificationListenerService : NotificationListenerService() {
         if (instance == this) {
             instance = null
         }
+        serviceScope.cancel()
         releaseWakeLock()
         soundHelper?.shutdown()
         super.onDestroy()
@@ -431,7 +441,11 @@ class PocketNotificationListenerService : NotificationListenerService() {
             if (!isBankAllowed) continue
 
             val candIsUsdt = (candidateParsed.moneda == "USD")
-            val candAmountVes = if (candIsUsdt) (candidateParsed.monto * effectiveRate) else candidateParsed.monto
+            val candAmountVes = if (candIsUsdt) {
+                if (isBiCurrency) candidateParsed.monto * effectiveRate else 0.0
+            } else {
+                candidateParsed.monto
+            }
             val candAmountUsd = if (candIsUsdt) {
                 candidateParsed.monto
             } else if (isBiCurrency) {
@@ -468,7 +482,11 @@ class PocketNotificationListenerService : NotificationListenerService() {
         }
 
         val isUsdt = (parsedPayment.moneda == "USD")
-        val amountVes = if (isUsdt) (parsedPayment.monto * effectiveRate) else parsedPayment.monto
+        val amountVes = if (isUsdt) {
+            if (isBiCurrency) parsedPayment.monto * effectiveRate else 0.0
+        } else {
+            parsedPayment.monto
+        }
         val amountUsd = if (isUsdt) {
             parsedPayment.monto
         } else if (isBiCurrency) {
@@ -579,6 +597,24 @@ class PocketNotificationListenerService : NotificationListenerService() {
         )
         val insertedTxId = dbHelper.insertTransaction(tx)
 
+        // Si este teléfono opera como Dueño Emisor de Caja Espejo, retransmitir cobro en vivo
+        if (insertedTxId > 0L && PreferencesHelper.isMirrorOwner(this)) {
+            serviceScope.launch {
+                ZeasySyncManager.pushMirrorEvent(
+                    context = this@PocketNotificationListenerService,
+                    amountLocal = tx.amount,
+                    amountUsd = tx.amountUsd,
+                    isCrypto = isUsdt,
+                    bankCode = tx.bankCode,
+                    bankName = tx.bankName,
+                    reference = tx.reference,
+                    senderName = tx.senderName,
+                    note = tx.note,
+                    timestampMs = tx.timestamp
+                )
+            }
+        }
+
         if (matchedDebtor != null && concilMatch != null && insertedTxId > 0L) {
             // Descontar deuda total o el monto del abono parcial acordado
             val discountUsd = concilMatch.discountUsd
@@ -595,10 +631,25 @@ class PocketNotificationListenerService : NotificationListenerService() {
             Log.i(TAG, "✅ Deuda de ${matchedDebtor.name} ($discountUsd ${if (countryProfile.supportsExchangeRate) "USD" else countryProfile.localCurrencyCode}) conciliada y descontada automáticamente con $concilMethodName por $amountVes")
         }
 
+        // 6.5 Verificar si el pago es inferior al monto solicitado recientemente en caja (Alerta Pago Incompleto)
+        val chargeMismatch = if (matchedDebtor == null) {
+            PreferencesHelper.evaluateAndConsumeExpectedCharge(
+                context = this,
+                receivedLocal = amountVes,
+                receivedUsd = amountUsd,
+                isCrypto = isUsdt
+            )
+        } else null
+
         // 7. Alerta Sonora y Voz según el modo de Soundbox configurado y capacidades del plan
         if (playSound) {
             if (profile.soundboxMode == "VOICE" && PlanCapabilityManager.canUseVoiceSoundbox(this)) {
                 when {
+                    chargeMismatch != null -> soundHelper?.announceIncompletePayment(
+                        received = chargeMismatch.receivedAmount,
+                        missing = chargeMismatch.missingAmount,
+                        isCrypto = isUsdt
+                    )
                     isUsdt -> soundHelper?.announceCryptoPayment(parsedPayment.monto, "dólares")
                     matchedDebtor != null -> soundHelper?.announceReconciledPayment(parsedPayment.monto, matchedDebtor.name)
                     else -> soundHelper?.announcePayment(parsedPayment.monto)
@@ -632,7 +683,9 @@ class PocketNotificationListenerService : NotificationListenerService() {
             bank = displayBankName,
             phone = finalSenderDetails,
             amountUsd = amountUsd,
-            isCrypto = isUsdt
+            isCrypto = isUsdt,
+            expectedAmount = chargeMismatch?.expectedAmount ?: 0.0,
+            missingAmount = chargeMismatch?.missingAmount ?: 0.0
         )
 
         // 10. Notificar a la UI (MainActivity / FullScreenQrActivity) con package explícito para Android 14+
@@ -645,6 +698,8 @@ class PocketNotificationListenerService : NotificationListenerService() {
             putExtra(EXTRA_BANK, displayBankName)
             putExtra(EXTRA_PHONE, finalSenderDetails)
             putExtra(EXTRA_RECONCILED_DEBTOR, matchedDebtor?.name ?: "")
+            putExtra(EXTRA_EXPECTED_AMOUNT, chargeMismatch?.expectedAmount ?: 0.0)
+            putExtra(EXTRA_MISSING_AMOUNT, chargeMismatch?.missingAmount ?: 0.0)
         }
         sendBroadcast(broadcastIntent)
         return true

@@ -111,6 +111,21 @@
                 android:textColor="@color/white" />
         </LinearLayout>
 
+        <!-- Banner Discreto de Modo Caja Espejo (Visible únicamente si está activo desde Admin) -->
+        <TextView
+            android:id="@+id/tvMirrorStatusBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="7dp"
+            android:background="#E0F2FE"
+            android:text="🪞 Modo Caja Espejo activo"
+            android:textColor="#0369A1"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:gravity="center_vertical"
+            android:visibility="gone" />
+
         <!-- Container de Vistas -->
         <FrameLayout
             android:layout_width="match_parent"
@@ -966,6 +981,31 @@
                             app:iconTint="@color/accent_blue"
                             app:iconSize="20dp" />
                     </LinearLayout>
+
+                    <!-- Buscador Rápido de Pagos por Referencia, Monto o Cliente -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilLedgerSearch"
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:hint="🔍 Buscar referencia, monto o cliente..."
+                        app:boxCornerRadiusTopStart="14dp"
+                        app:boxCornerRadiusTopEnd="14dp"
+                        app:boxCornerRadiusBottomStart="14dp"
+                        app:boxCornerRadiusBottomEnd="14dp"
+                        app:endIconMode="clear_text">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etLedgerSearch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:imeOptions="actionSearch"
+                            android:inputType="text"
+                            android:maxLines="1"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13.5sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
 
                     <LinearLayout
                         android:id="@+id/layoutTransactionsContainer"

@@ -51,7 +51,7 @@
                 android:id="@+id/tvWsSelectedBankSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Datos de: Ubii App (0178)"
+                android:text="Datos de: Ubii App (0104)"
                 android:textSize="12sp"
                 android:textColor="@color/slate_500" />
         </LinearLayout>

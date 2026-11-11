@@ -156,7 +156,7 @@ object ParserUtils {
         if (s.contains("2282") || s.contains("provincial") || s.contains("bbva")) return "0108"
         if (s.contains("8234") || s.contains("bancamiga")) return "0172"
         if (s.contains("2620") || s.contains("2621") || s.contains("bnc")) return "0191"
-        if (s.contains("8244") || s.contains("ubii")) return "0178"
+        if (s.contains("8244") || s.contains("ubii")) return "0104"
 
         // 2. Por texto del cuerpo del mensaje
         if (lower.contains("pagoclave") || lower.contains("pago clave") || lower.contains("banco de venezuela") || lower.contains("bdv")) return "0102"
@@ -165,7 +165,7 @@ object ParserUtils {
         if (lower.contains("dinero rapido") || lower.contains("dinero rápido") || lower.contains("bbva") || lower.contains("provincial")) return "0108"
         if (lower.contains("bancamiga")) return "0172"
         if (lower.contains("banco nacional de credito") || lower.contains("banco nacional de crédito") || lower.contains("bnc")) return "0191"
-        if (lower.contains("ubii") || lower.contains("ubiipagos")) return "0178"
+        if (lower.contains("ubii") || lower.contains("ubiipagos") || lower.contains("venezolano de credito") || lower.contains("venezolano de crédito")) return "0104"
 
         // 3. Fallback mediante extractBankName
         val detectedName = extractBankName(combined)

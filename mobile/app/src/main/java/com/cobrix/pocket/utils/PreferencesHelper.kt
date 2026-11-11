@@ -470,6 +470,43 @@ object PreferencesHelper {
      */
     fun sanitizeBasicPlanBank(context: Context) {
         val prefs = getPrefs(context)
+
+        // 0. Migración automática de código legado de Ubii App (0178 -> 0104 BVC)
+        val editorMig = prefs.edit()
+        var migDirty = false
+        if (prefs.getString(KEY_BANK_CODE, null) == "0178") {
+            editorMig.putString(KEY_BANK_CODE, "0104")
+            editorMig.putString(KEY_BANK_NAME, "Ubii App (BVC)")
+            migDirty = true
+        }
+        val legacyEnabled = prefs.getStringSet(KEY_ENABLED_BANKS, null)
+        if (legacyEnabled != null && legacyEnabled.contains("0178")) {
+            val updatedSet = legacyEnabled.toMutableSet()
+            updatedSet.remove("0178")
+            updatedSet.add("0104")
+            editorMig.putStringSet(KEY_ENABLED_BANKS, updatedSet)
+            migDirty = true
+        }
+        val legacyUbiiQr = prefs.getString("qr_image_uri_0178", null)
+        if (!legacyUbiiQr.isNullOrEmpty()) {
+            if (prefs.getString("qr_image_uri_0104", null).isNullOrEmpty()) {
+                editorMig.putString("qr_image_uri_0104", legacyUbiiQr)
+            }
+            editorMig.remove("qr_image_uri_0178")
+            migDirty = true
+        }
+        val legacyUbiiAcc = prefs.getString("bank_account_id_0178", null)
+        if (!legacyUbiiAcc.isNullOrEmpty()) {
+            if (prefs.getString("bank_account_id_0104", null).isNullOrEmpty()) {
+                editorMig.putString("bank_account_id_0104", legacyUbiiAcc)
+            }
+            editorMig.remove("bank_account_id_0178")
+            migDirty = true
+        }
+        if (migDirty) {
+            editorMig.apply()
+        }
+
         var binanceQr = prefs.getString(KEY_BINANCE_QR_URI, null)
 
         // 1. Revisar si el QR genérico legacy (KEY_QR_URI) contiene un QR de cripto
@@ -543,9 +580,9 @@ object PreferencesHelper {
         val activeBank = prefs.getString(KEY_BANK_CODE, null)
 
         // Si se subió el QR de Ubii App pero el banco activo quedó como Banesco (o Banesco tiene el QR de Ubii)
-        val refreshedUbii = prefs.getString("qr_image_uri_0178", null)
+        val refreshedUbii = prefs.getString("qr_image_uri_0104", null)
         if (!refreshedUbii.isNullOrEmpty() && (activeBank == "0134" || banescoQr == refreshedUbii)) {
-            replaceBasicPlanBank(context, "0178", "Ubii App")
+            replaceBasicPlanBank(context, "0104", "Ubii App (BVC)")
         }
     }
 
@@ -642,7 +679,9 @@ object PreferencesHelper {
         val phone: String,
         val timestamp: Long,
         val amountUsd: Double = 0.0,
-        val isCrypto: Boolean = false
+        val isCrypto: Boolean = false,
+        val expectedAmount: Double = 0.0,
+        val missingAmount: Double = 0.0
     )
 
     fun savePendingCelebration(
@@ -652,12 +691,16 @@ object PreferencesHelper {
         bank: String,
         phone: String,
         amountUsd: Double = 0.0,
-        isCrypto: Boolean = false
+        isCrypto: Boolean = false,
+        expectedAmount: Double = 0.0,
+        missingAmount: Double = 0.0
     ) {
         getPrefs(context).edit()
             .putFloat("pending_celeb_amount", amount.toFloat())
             .putFloat("pending_celeb_amount_usd", amountUsd.toFloat())
             .putBoolean("pending_celeb_is_crypto", isCrypto)
+            .putFloat("pending_celeb_expected", expectedAmount.toFloat())
+            .putFloat("pending_celeb_missing", missingAmount.toFloat())
             .putString("pending_celeb_ref", ref)
             .putString("pending_celeb_bank", bank)
             .putString("pending_celeb_phone", phone)
@@ -675,12 +718,14 @@ object PreferencesHelper {
         val amount = prefs.getFloat("pending_celeb_amount", 0f).toDouble()
         val amountUsd = prefs.getFloat("pending_celeb_amount_usd", 0f).toDouble()
         val isCrypto = prefs.getBoolean("pending_celeb_is_crypto", false)
+        val expectedAmount = prefs.getFloat("pending_celeb_expected", 0f).toDouble()
+        val missingAmount = prefs.getFloat("pending_celeb_missing", 0f).toDouble()
         val ref = prefs.getString("pending_celeb_ref", "") ?: ""
         val bank = prefs.getString("pending_celeb_bank", "") ?: ""
         val phone = prefs.getString("pending_celeb_phone", "") ?: ""
 
         prefs.edit().remove("pending_celeb_time").apply()
-        return CelebrationData(amount, ref, bank, phone, time, amountUsd, isCrypto)
+        return CelebrationData(amount, ref, bank, phone, time, amountUsd, isCrypto, expectedAmount, missingAmount)
     }
 
     // --- BILLETERAS DIGITALES Y CRIPTO (EXCLUSIVO PLAN PRO) ---
@@ -999,6 +1044,139 @@ object PreferencesHelper {
             }
         } else if (previous != country && currentBankCode.isNotEmpty()) {
             sanitizeBasicPlanBank(context)
+        }
+    }
+
+    // =========================================================================
+    // VERIFICADOR DE PAGO INCOMPLETO (MONTO ESPERADO EN CAJA)
+    // =========================================================================
+    private const val KEY_EXPECTED_LOCAL = "expected_charge_local"
+    private const val KEY_EXPECTED_USD = "expected_charge_usd"
+    private const val KEY_EXPECTED_CRYPTO = "expected_charge_is_crypto"
+    private const val KEY_EXPECTED_TS = "expected_charge_ts"
+
+    data class ExpectedChargeMismatch(
+        val expectedAmount: Double,
+        val receivedAmount: Double,
+        val missingAmount: Double,
+        val isCrypto: Boolean
+    )
+
+    fun saveExpectedCharge(
+        context: Context,
+        expectedLocal: Double,
+        expectedUsd: Double,
+        isCrypto: Boolean = false
+    ) {
+        if (expectedLocal <= 0.0 && expectedUsd <= 0.0) return
+        getPrefs(context).edit()
+            .putFloat(KEY_EXPECTED_LOCAL, expectedLocal.toFloat())
+            .putFloat(KEY_EXPECTED_USD, expectedUsd.toFloat())
+            .putBoolean(KEY_EXPECTED_CRYPTO, isCrypto)
+            .putLong(KEY_EXPECTED_TS, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun clearExpectedCharge(context: Context) {
+        getPrefs(context).edit()
+            .remove(KEY_EXPECTED_LOCAL)
+            .remove(KEY_EXPECTED_USD)
+            .remove(KEY_EXPECTED_CRYPTO)
+            .remove(KEY_EXPECTED_TS)
+            .apply()
+    }
+
+    fun evaluateAndConsumeExpectedCharge(
+        context: Context,
+        receivedLocal: Double,
+        receivedUsd: Double,
+        isCrypto: Boolean
+    ): ExpectedChargeMismatch? {
+        val prefs = getPrefs(context)
+        val ts = prefs.getLong(KEY_EXPECTED_TS, 0L)
+        if (ts == 0L || (System.currentTimeMillis() - ts) > 600_000L) {
+            if (ts != 0L) clearExpectedCharge(context)
+            return null
+        }
+
+        val expIsCrypto = prefs.getBoolean(KEY_EXPECTED_CRYPTO, false)
+        if (expIsCrypto != isCrypto) return null
+
+        val expected = if (isCrypto) {
+            prefs.getFloat(KEY_EXPECTED_USD, 0f).toDouble()
+        } else {
+            prefs.getFloat(KEY_EXPECTED_LOCAL, 0f).toDouble()
+        }
+        val received = if (isCrypto) receivedUsd else receivedLocal
+
+        if (expected <= 0.05 || received <= 0.0) return null
+
+        return if (received < expected - 0.05) {
+            val missing = expected - received
+            // Actualizar el monto restante esperado por si el cliente envía un segundo pago con la diferencia
+            if (isCrypto) {
+                prefs.edit().putFloat(KEY_EXPECTED_USD, missing.toFloat()).putLong(KEY_EXPECTED_TS, System.currentTimeMillis()).apply()
+            } else {
+                prefs.edit().putFloat(KEY_EXPECTED_LOCAL, missing.toFloat()).putLong(KEY_EXPECTED_TS, System.currentTimeMillis()).apply()
+            }
+            ExpectedChargeMismatch(expected, received, missing, isCrypto)
+        } else {
+            clearExpectedCharge(context)
+            null
+        }
+    }
+
+    // =========================================================================
+    // ESTADO DE MODO CAJA ESPEJO (ADMINISTRADO DESDE PORTAL WEB)
+    // =========================================================================
+    private const val KEY_MIRROR_ROLE = "mirror_role" // "NONE", "OWNER", "CASHIER"
+    private const val KEY_MIRROR_READ_ONLY = "mirror_read_only"
+    private const val KEY_MIRROR_PEER_LABEL = "mirror_peer_label"
+    private const val KEY_MIRROR_OWNER_ONLINE = "mirror_owner_online"
+    private const val KEY_MIRROR_OWNER_LAST_SEEN = "mirror_owner_last_seen"
+    private const val KEY_MIRROR_LAST_EVENT_ID = "mirror_last_event_id"
+
+    fun setMirrorConfig(
+        context: Context,
+        role: String,
+        readOnly: Boolean,
+        peerLabel: String,
+        ownerOnline: Boolean = false,
+        ownerLastSeenText: String = ""
+    ) {
+        getPrefs(context).edit()
+            .putString(KEY_MIRROR_ROLE, role.uppercase())
+            .putBoolean(KEY_MIRROR_READ_ONLY, readOnly)
+            .putString(KEY_MIRROR_PEER_LABEL, peerLabel)
+            .putBoolean(KEY_MIRROR_OWNER_ONLINE, ownerOnline)
+            .putString(KEY_MIRROR_OWNER_LAST_SEEN, ownerLastSeenText)
+            .apply()
+    }
+
+    fun getMirrorRole(context: Context): String =
+        getPrefs(context).getString(KEY_MIRROR_ROLE, "NONE") ?: "NONE"
+
+    fun isMirrorOwner(context: Context): Boolean = getMirrorRole(context) == "OWNER"
+    fun isMirrorCashier(context: Context): Boolean = getMirrorRole(context) == "CASHIER"
+    fun isMirrorReadOnlyCashier(context: Context): Boolean =
+        isMirrorCashier(context) && getPrefs(context).getBoolean(KEY_MIRROR_READ_ONLY, true)
+
+    fun getMirrorPeerLabel(context: Context): String =
+        getPrefs(context).getString(KEY_MIRROR_PEER_LABEL, "") ?: ""
+
+    fun isMirrorOwnerOnline(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_MIRROR_OWNER_ONLINE, false)
+
+    fun getMirrorOwnerLastSeen(context: Context): String =
+        getPrefs(context).getString(KEY_MIRROR_OWNER_LAST_SEEN, "") ?: ""
+
+    fun getMirrorLastEventId(context: Context): Long =
+        getPrefs(context).getLong(KEY_MIRROR_LAST_EVENT_ID, 0L)
+
+    fun setMirrorLastEventId(context: Context, eventId: Long) {
+        val current = getMirrorLastEventId(context)
+        if (eventId > current) {
+            getPrefs(context).edit().putLong(KEY_MIRROR_LAST_EVENT_ID, eventId).apply()
         }
     }
 }

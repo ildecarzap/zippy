@@ -44,7 +44,7 @@
                 android:id="@+id/tvBankItemName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Ubii App"
+                android:text="Ubii App (BVC)"
                 android:textColor="@color/slate_900"
                 android:textStyle="bold"
                 android:textSize="15sp" />
@@ -54,7 +54,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="Código: 0178"
+                android:text="Código: 0104"
                 android:textColor="@color/slate_500"
                 android:textSize="12sp" />
         </LinearLayout>

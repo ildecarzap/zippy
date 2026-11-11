@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import DeviceLicense, PaymentTransaction, DashboardAccessPin
+from app.models import DeviceLicense, PaymentTransaction, DashboardAccessPin, MirrorPaymentEvent
 from app.config import settings
 from app.services.cobrixpay import (
     create_or_get_cobrixpay_payment_url,
@@ -15,6 +15,68 @@ from app.services.cobrixpay import (
 
 logger = logging.getLogger("zeasy.api")
 router = APIRouter(prefix="/api/v1", tags=["Mobile App API"])
+
+OWNER_ONLINE_WINDOW_SEC = 45
+
+def _format_last_seen_delta(dt: datetime | None, now: datetime) -> tuple[bool, str]:
+    """Calcula si un dueño de Caja Espejo está en línea y formatea su última señal."""
+    if not dt:
+        return False, "Sin conexión"
+    elapsed = max(0, int((now - dt).total_seconds()))
+    if elapsed <= OWNER_ONLINE_WINDOW_SEC:
+        return True, "En línea"
+    if elapsed < 60:
+        return False, f"hace {elapsed} s"
+    mins = elapsed // 60
+    if mins < 60:
+        return False, f"hace {mins} min"
+    hours = mins // 60
+    return False, f"hace {hours} h"
+
+def _build_mirror_status(license_obj: DeviceLicense, db: Session) -> dict:
+    """Construye el payload de configuración y salud de Caja Espejo para el teléfono."""
+    role = (getattr(license_obj, "mirror_role", "NONE") or "NONE").strip().upper()
+    now = datetime.utcnow()
+    if role == "OWNER":
+        cashier_count = db.query(DeviceLicense).filter(
+            DeviceLicense.mirror_owner_device_id == license_obj.device_id,
+            DeviceLicense.mirror_role == "CASHIER",
+            DeviceLicense.is_active == True
+        ).count()
+        return {
+            "mirror_role": "OWNER",
+            "mirror_owner_device_id": license_obj.device_id,
+            "mirror_read_only": False,
+            "mirror_peer_label": f"{cashier_count} caja(s) vinculada(s)",
+            "mirror_owner_online": True,
+            "mirror_owner_last_seen_text": "En línea"
+        }
+    if role == "CASHIER" and getattr(license_obj, "mirror_owner_device_id", None):
+        owner = db.query(DeviceLicense).filter(
+            DeviceLicense.device_id == license_obj.mirror_owner_device_id
+        ).first()
+        owner_dt = None
+        if owner:
+            candidates = [dt for dt in (owner.mirror_owner_last_seen_at, owner.last_sync_at) if dt is not None]
+            owner_dt = max(candidates) if candidates else None
+        is_online, seen_text = _format_last_seen_delta(owner_dt, now)
+        peer_label = owner.merchant_name if owner else license_obj.mirror_owner_device_id
+        return {
+            "mirror_role": "CASHIER",
+            "mirror_owner_device_id": license_obj.mirror_owner_device_id,
+            "mirror_read_only": bool(getattr(license_obj, "mirror_read_only", True)),
+            "mirror_peer_label": peer_label,
+            "mirror_owner_online": is_online,
+            "mirror_owner_last_seen_text": seen_text
+        }
+    return {
+        "mirror_role": "NONE",
+        "mirror_owner_device_id": None,
+        "mirror_read_only": True,
+        "mirror_peer_label": "",
+        "mirror_owner_online": False,
+        "mirror_owner_last_seen_text": ""
+    }
 
 # Cache en memoria para tasa BCV
 _bcv_cache = {"rate": 0.0, "updated_at": None}
@@ -90,6 +152,12 @@ def check_license(
             "activation_code": None,
             "message": "Dispositivo en Plan Básico gratuito",
             "play_store_review_mode": review_mode,
+            "mirror_role": "NONE",
+            "mirror_owner_device_id": None,
+            "mirror_read_only": True,
+            "mirror_peer_label": "",
+            "mirror_owner_online": False,
+            "mirror_owner_last_seen_text": "",
             "pricing": pricing_payload
         }
 
@@ -140,7 +208,10 @@ def check_license(
                 license_obj.pending_link_expires_at = None
                 logger.info(f"🎉 [ZEASY PRO AUTO-ACTIVADO] Deuda #{tx.cobrix_debt_id} ({days_to_add} días) pagada para dispositivo {license_obj.device_id}!")
 
-    license_obj.last_sync_at = datetime.utcnow()
+    now = datetime.utcnow()
+    license_obj.last_sync_at = now
+    if (getattr(license_obj, "mirror_role", "NONE") or "NONE").upper() == "OWNER":
+        license_obj.mirror_owner_last_seen_at = now
     db.commit()
 
     effective_plan = "PRO" if license_obj.is_pro_active and license_obj.plan_type == "PRO" else ("TRIAL" if license_obj.is_pro_active else "BASIC")
@@ -148,6 +219,7 @@ def check_license(
     from app.models import SystemSetting
     rev_setting = db.query(SystemSetting).filter(SystemSetting.key == "play_store_review_mode").first()
     review_mode = (rev_setting.value.lower() == "true") if rev_setting else False
+    mirror_payload = _build_mirror_status(license_obj, db)
 
     return {
         "device_id": license_obj.device_id,
@@ -165,8 +237,9 @@ def check_license(
         "trial_used": bool(license_obj.trial_ends_at is not None),
         "activation_code": license_obj.activation_code,
         "is_active": license_obj.is_active,
-        "server_time": datetime.utcnow().isoformat(),
+        "server_time": now.isoformat(),
         "play_store_review_mode": review_mode,
+        **mirror_payload,
         "pricing": pricing_payload
     }
 
@@ -690,4 +763,141 @@ def verify_dashboard_session(token: str = Query(...), db: Session = Depends(get_
         "device_id": device_id,
         "merchant_name": license_obj.merchant_name,
         "phone": payload.get("phone")
+    }
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# MODO CAJA ESPEJO (Dueño Emisor -> Caja Receptora A Demanda)
+# ═══════════════════════════════════════════════════════════════════════
+
+class MirrorHeartbeatRequest(BaseModel):
+    device_id: str
+
+class MirrorPushEventRequest(BaseModel):
+    device_id: str
+    amount_local: float = 0.0
+    amount_usd: float = 0.0
+    is_crypto: bool = False
+    bank_code: str = ""
+    bank_name: str = ""
+    reference: str = ""
+    sender_name: str = ""
+    note: str = ""
+    event_timestamp_ms: int | None = None
+
+@router.post("/mirror/heartbeat")
+def mirror_heartbeat(payload: MirrorHeartbeatRequest, db: Session = Depends(get_db)):
+    """Actualiza el heartbeat en vivo del dispositivo emisor (Dueño) o consulta estado."""
+    license_obj = db.query(DeviceLicense).filter(DeviceLicense.device_id == payload.device_id).first()
+    if not license_obj:
+        return {"ok": False, "mirror_role": "NONE", "mirror_owner_online": False}
+    now = datetime.utcnow()
+    license_obj.last_sync_at = now
+    if (getattr(license_obj, "mirror_role", "NONE") or "NONE").upper() == "OWNER":
+        license_obj.mirror_owner_last_seen_at = now
+    db.commit()
+    return {"ok": True, **_build_mirror_status(license_obj, db)}
+
+@router.post("/mirror/push-event")
+def mirror_push_event(payload: MirrorPushEventRequest, db: Session = Depends(get_db)):
+    """Recibe un cobro confirmado del teléfono Dueño para replicarlo a sus Cajas Espejo."""
+    license_obj = db.query(DeviceLicense).filter(DeviceLicense.device_id == payload.device_id).first()
+    if not license_obj or not license_obj.is_active:
+        return {"accepted": False, "reason": "device_inactive"}
+
+    if (getattr(license_obj, "mirror_role", "NONE") or "NONE").upper() != "OWNER":
+        return {"accepted": False, "reason": "not_mirror_owner"}
+
+    now = datetime.utcnow()
+    license_obj.last_sync_at = now
+    license_obj.mirror_owner_last_seen_at = now
+
+    clean_ref = (payload.reference or "").strip()[:80]
+    if clean_ref:
+        recent_cutoff = now - timedelta(minutes=10)
+        dup = db.query(MirrorPaymentEvent).filter(
+            MirrorPaymentEvent.owner_device_id == license_obj.device_id,
+            MirrorPaymentEvent.reference == clean_ref,
+            MirrorPaymentEvent.created_at >= recent_cutoff,
+            MirrorPaymentEvent.amount_local == payload.amount_local,
+            MirrorPaymentEvent.amount_usd == payload.amount_usd
+        ).first()
+        if dup:
+            db.commit()
+            return {"accepted": True, "duplicate": True, "event_id": dup.id}
+
+    ev = MirrorPaymentEvent(
+        owner_device_id=license_obj.device_id,
+        amount_local=payload.amount_local,
+        amount_usd=payload.amount_usd,
+        is_crypto=bool(payload.is_crypto),
+        bank_code=(payload.bank_code or "")[:30],
+        bank_name=(payload.bank_name or "")[:120],
+        reference=clean_ref,
+        sender_name=(payload.sender_name or "")[:150],
+        note=(payload.note or "")[:255],
+        event_timestamp_ms=payload.event_timestamp_ms,
+        created_at=now
+    )
+    db.add(ev)
+
+    # Limpieza ligera de eventos con más de 48 horas
+    prune_cutoff = now - timedelta(hours=48)
+    db.query(MirrorPaymentEvent).filter(MirrorPaymentEvent.created_at < prune_cutoff).delete()
+    db.commit()
+    db.refresh(ev)
+
+    logger.info(f"🪞 [MIRROR PUSH] {license_obj.merchant_name} -> Ref={clean_ref} Local={payload.amount_local} USD={payload.amount_usd}")
+    return {"accepted": True, "event_id": ev.id}
+
+@router.get("/mirror/events")
+def mirror_poll_events(
+    device_id: str = Query(...),
+    after_id: int = Query(0),
+    db: Session = Depends(get_db)
+):
+    """Consulta de eventos nuevos para dispositivos en modo Caja Espejo (Receptor)."""
+    license_obj = db.query(DeviceLicense).filter(DeviceLicense.device_id == device_id).first()
+    if not license_obj or not license_obj.is_active:
+        return {
+            "mirror_role": "NONE",
+            "mirror_owner_online": False,
+            "mirror_owner_last_seen_text": "",
+            "mirror_read_only": True,
+            "mirror_peer_label": "",
+            "events": []
+        }
+
+    license_obj.last_sync_at = datetime.utcnow()
+    db.commit()
+
+    status_payload = _build_mirror_status(license_obj, db)
+    if status_payload["mirror_role"] != "CASHIER" or not status_payload["mirror_owner_device_id"]:
+        return {**status_payload, "events": []}
+
+    cutoff = datetime.utcnow() - timedelta(hours=24)
+    rows = db.query(MirrorPaymentEvent).filter(
+        MirrorPaymentEvent.owner_device_id == status_payload["mirror_owner_device_id"],
+        MirrorPaymentEvent.id > after_id,
+        MirrorPaymentEvent.created_at >= cutoff
+    ).order_by(MirrorPaymentEvent.id.asc()).limit(50).all()
+
+    events_out = [
+        {
+            "id": r.id,
+            "amount_local": r.amount_local,
+            "amount_usd": r.amount_usd,
+            "is_crypto": r.is_crypto,
+            "bank_code": r.bank_code,
+            "bank_name": r.bank_name,
+            "reference": r.reference,
+            "sender_name": r.sender_name,
+            "note": r.note,
+            "event_timestamp_ms": r.event_timestamp_ms or int(r.created_at.timestamp() * 1000)
+        }
+        for r in rows
+    ]
+    return {
+        **status_payload,
+        "events": events_out
     }

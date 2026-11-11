@@ -100,6 +100,7 @@ object ZeasySyncManager {
                 checkConn.disconnect()
 
                 val json = JSONObject(sb.toString())
+                syncMirrorPrefsFromJson(context, json)
 
                 // Sincronizar País de Operación si fue modificado desde el Panel Web Admin
                 var countryChangedByServer = false
@@ -576,6 +577,176 @@ object ZeasySyncManager {
             }
         } catch (e: Exception) {
             return@withContext Result.failure(Exception(e.localizedMessage ?: "Error de conexión"))
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // MODO CAJA ESPEJO (Dueño Emisor -> Caja Receptora A Demanda)
+    // ═══════════════════════════════════════════════════════════════════
+
+    data class MirrorEventDto(
+        val id: Long,
+        val amountLocal: Double,
+        val amountUsd: Double,
+        val isCrypto: Boolean,
+        val bankCode: String,
+        val bankName: String,
+        val reference: String,
+        val senderName: String,
+        val note: String,
+        val timestampMs: Long
+    )
+
+    data class MirrorPollResponse(
+        val mirrorRole: String,
+        val ownerOnline: Boolean,
+        val ownerLastSeenText: String,
+        val readOnly: Boolean,
+        val peerLabel: String,
+        val events: List<MirrorEventDto>
+    )
+
+    private fun syncMirrorPrefsFromJson(context: Context, json: JSONObject) {
+        if (!json.has("mirror_role")) return
+        val role = json.optString("mirror_role", "NONE").trim().uppercase(Locale.ROOT)
+        val readOnly = json.optBoolean("mirror_read_only", true)
+        val peerLabel = json.optString("mirror_peer_label", "")
+        val ownerOnline = json.optBoolean("mirror_owner_online", false)
+        val lastSeenText = json.optString("mirror_owner_last_seen_text", "")
+        PreferencesHelper.setMirrorConfig(
+            context = context,
+            role = role,
+            readOnly = readOnly,
+            peerLabel = peerLabel,
+            ownerOnline = ownerOnline,
+            ownerLastSeenText = lastSeenText
+        )
+    }
+
+    private fun postJson(urlString: String, payload: JSONObject): JSONObject? {
+        val url = URL(urlString)
+        val conn = url.openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Accept", "application/json")
+            conn.connectTimeout = 4000
+            conn.readTimeout = 4000
+            conn.doOutput = true
+
+            OutputStreamWriter(conn.outputStream).use { writer ->
+                writer.write(payload.toString())
+                writer.flush()
+            }
+            if (conn.responseCode in 200..299) {
+                val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                if (raw.isNotBlank()) JSONObject(raw) else JSONObject()
+            } else {
+                null
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    suspend fun pushMirrorEvent(
+        context: Context,
+        amountLocal: Double,
+        amountUsd: Double,
+        isCrypto: Boolean,
+        bankCode: String,
+        bankName: String,
+        reference: String,
+        senderName: String,
+        note: String,
+        timestampMs: Long
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val deviceId = PlanCapabilityManager.getDeviceId(context)
+            val baseUrl = getServerUrl(context)
+            val payload = JSONObject().apply {
+                put("device_id", deviceId)
+                put("amount_local", amountLocal)
+                put("amount_usd", amountUsd)
+                put("is_crypto", isCrypto)
+                put("bank_code", bankCode)
+                put("bank_name", bankName)
+                put("reference", reference)
+                put("sender_name", senderName)
+                put("note", note)
+                put("event_timestamp_ms", timestampMs)
+            }
+            val resp = postJson("$baseUrl/api/v1/mirror/push-event", payload)
+            resp?.optBoolean("accepted", false) == true
+        } catch (e: Exception) {
+            Log.w(TAG, "Mirror push fallido: ${e.localizedMessage}")
+            false
+        }
+    }
+
+    suspend fun sendMirrorHeartbeat(context: Context): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val deviceId = PlanCapabilityManager.getDeviceId(context)
+            val baseUrl = getServerUrl(context)
+            val payload = JSONObject().apply {
+                put("device_id", deviceId)
+            }
+            val resp = postJson("$baseUrl/api/v1/mirror/heartbeat", payload) ?: return@withContext false
+            syncMirrorPrefsFromJson(context, resp)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    suspend fun fetchMirrorEvents(context: Context, afterId: Long): MirrorPollResponse? = withContext(Dispatchers.IO) {
+        val deviceId = PlanCapabilityManager.getDeviceId(context)
+        val baseUrl = getServerUrl(context)
+        var conn: HttpURLConnection? = null
+        try {
+            val url = URL("$baseUrl/api/v1/mirror/events?device_id=$deviceId&after_id=$afterId")
+            conn = url.openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.setRequestProperty("Accept", "application/json")
+            conn.connectTimeout = 4000
+            conn.readTimeout = 4000
+
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
+            val raw = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(raw)
+            syncMirrorPrefsFromJson(context, json)
+
+            val role = json.optString("mirror_role", "NONE").trim().uppercase(Locale.ROOT)
+            val ownerOnline = json.optBoolean("mirror_owner_online", false)
+            val lastSeen = json.optString("mirror_owner_last_seen_text", "")
+            val readOnly = json.optBoolean("mirror_read_only", true)
+            val peerLabel = json.optString("mirror_peer_label", "")
+            val arr = json.optJSONArray("events")
+            val events = mutableListOf<MirrorEventDto>()
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    events.add(
+                        MirrorEventDto(
+                            id = obj.optLong("id", 0L),
+                            amountLocal = obj.optDouble("amount_local", 0.0),
+                            amountUsd = obj.optDouble("amount_usd", 0.0),
+                            isCrypto = obj.optBoolean("is_crypto", false),
+                            bankCode = obj.optString("bank_code", ""),
+                            bankName = obj.optString("bank_name", ""),
+                            reference = obj.optString("reference", ""),
+                            senderName = obj.optString("sender_name", ""),
+                            note = obj.optString("note", ""),
+                            timestampMs = obj.optLong("event_timestamp_ms", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+            MirrorPollResponse(role, ownerOnline, lastSeen, readOnly, peerLabel, events)
+        } catch (e: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
         }
     }
 }

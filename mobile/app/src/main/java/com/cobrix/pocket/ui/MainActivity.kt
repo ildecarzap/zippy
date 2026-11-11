@@ -63,6 +63,7 @@ import com.cobrix.pocket.utils.LicenseManager
 import com.cobrix.pocket.utils.LicenseRepository
 import com.cobrix.pocket.utils.PreferencesHelper
 import com.cobrix.pocket.utils.QrValidator
+import com.cobrix.pocket.utils.ReceiptHelper
 import com.cobrix.pocket.utils.ReportHelper
 import com.cobrix.pocket.utils.SoundHelper
 import com.cobrix.pocket.utils.WhatsAppHelper
@@ -76,6 +77,9 @@ import com.cobrix.pocket.utils.BcvRateHelper
 import com.cobrix.pocket.utils.CloudSyncService
 import com.cobrix.pocket.utils.PlanCapabilityManager
 import com.cobrix.pocket.utils.ZeasySyncManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import android.os.Handler
 import android.os.Looper
@@ -131,6 +135,7 @@ class MainActivity : AppCompatActivity() {
     private var isSyncingLicense: Boolean = false
     private var proCelebrationDialog: Dialog? = null
     private var trialRegisteredDialog: Dialog? = null
+    private var mirrorLoopJob: Job? = null
 
     // Estado para Libreta de Clientes y Fiados
     private lateinit var debtorsAdapter: DebtorsAdapter
@@ -426,6 +431,8 @@ class MainActivity : AppCompatActivity() {
                 val bank = intent.getStringExtra(PocketNotificationListenerService.EXTRA_BANK) ?: ""
                 val phone = intent.getStringExtra(PocketNotificationListenerService.EXTRA_PHONE) ?: ""
                 val reconciledDebtor = intent.getStringExtra(PocketNotificationListenerService.EXTRA_RECONCILED_DEBTOR) ?: ""
+                val expectedAmt = intent.getDoubleExtra(PocketNotificationListenerService.EXTRA_EXPECTED_AMOUNT, 0.0)
+                val missingAmt = intent.getDoubleExtra(PocketNotificationListenerService.EXTRA_MISSING_AMOUNT, 0.0)
 
                 runOnUiThread {
                     loadTodayLedger()
@@ -439,7 +446,7 @@ class MainActivity : AppCompatActivity() {
                         ).show()
                     }
                     if (PreferencesHelper.isCelebrationScreenEnabled(this@MainActivity) && (amount > 0.0 || amountUsd > 0.0)) {
-                        showPaymentCelebrationDialog(amount, ref, bank, phone, amountUsd, isCrypto)
+                        showPaymentCelebrationDialog(amount, ref, bank, phone, amountUsd, isCrypto, expectedAmt, missingAmt)
                     } else if (reconciledDebtor.isEmpty()) {
                         Toast.makeText(this@MainActivity, "🎉 ¡Nuevo pago registrado en caja!", Toast.LENGTH_LONG).show()
                     }
@@ -575,6 +582,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
         updateShiftUI()
+        updateMirrorStatusBanner()
         loadTodayLedger()
         loadDebtors()
         setupCashierBankSelector()
@@ -584,6 +592,7 @@ class MainActivity : AppCompatActivity() {
 
         // Sincronización reactiva inmediata al volver a la app (detecta pago de CobrixPay o activación de soporte)
         syncLicenseStatus(showToastIfNoChange = false)
+        startMirrorLoop()
 
         // Sincronización periódica automática de Tasa BCV Oficial
         autoSyncBcvRateDaily()
@@ -592,7 +601,16 @@ class MainActivity : AppCompatActivity() {
         if (PreferencesHelper.isCelebrationScreenEnabled(this)) {
             val pending = PreferencesHelper.getAndClearPendingCelebration(this)
             if (pending != null && (pending.amount > 0.0 || pending.amountUsd > 0.0)) {
-                showPaymentCelebrationDialog(pending.amount, pending.ref, pending.bank, pending.phone, pending.amountUsd, pending.isCrypto)
+                showPaymentCelebrationDialog(
+                    amount = pending.amount,
+                    ref = pending.ref,
+                    bank = pending.bank,
+                    phone = pending.phone,
+                    amountUsd = pending.amountUsd,
+                    isCrypto = pending.isCrypto,
+                    expectedAmount = pending.expectedAmount,
+                    missingAmount = pending.missingAmount
+                )
             }
         }
 
@@ -610,6 +628,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         lastBackgroundTimestampMs = System.currentTimeMillis()
+        stopMirrorLoop()
         saveCurrentSettingsDraft()
         try {
             unregisterReceiver(paymentReceiver)
@@ -624,6 +643,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopMirrorLoop()
         celebrationDismissHandler.removeCallbacksAndMessages(null)
         celebrationDialog?.dismiss()
         soundHelper?.shutdown()
@@ -1465,6 +1485,15 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
+            if (amountVes > 0.0 || amountUsd > 0.0) {
+                PreferencesHelper.saveExpectedCharge(
+                    context = this,
+                    expectedLocal = amountVes,
+                    expectedUsd = amountUsd,
+                    isCrypto = activeCashierBankCode.equals("BINANCE", ignoreCase = true)
+                )
+            }
+
             val intent = Intent(this, FullScreenQrActivity::class.java).apply {
                 putExtra(FullScreenQrActivity.EXTRA_AMOUNT_VES, amountVes)
                 putExtra(FullScreenQrActivity.EXTRA_AMOUNT_USD, amountUsd)
@@ -1502,6 +1531,14 @@ class MainActivity : AppCompatActivity() {
                 amountUsd = amount
                 amountVes = amount * profile.bcvRate
             }
+
+            val isCrypto = activeCashierBankCode.equals("BINANCE", ignoreCase = true)
+            PreferencesHelper.saveExpectedCharge(
+                context = this,
+                expectedLocal = if (isCrypto) 0.0 else amountVes,
+                expectedUsd = amountUsd,
+                isCrypto = isCrypto
+            )
 
             val message = WhatsAppHelper.generatePaymentMessage(
                 profile = profile,
@@ -2034,6 +2071,12 @@ class MainActivity : AppCompatActivity() {
             val clientPhone = dialogBinding.etWsClientPhone.text.toString().trim()
 
             if (wsBankCode == "BINANCE") {
+                PreferencesHelper.saveExpectedCharge(
+                    context = this,
+                    expectedLocal = 0.0,
+                    expectedUsd = amountUsd,
+                    isCrypto = true
+                )
                 val payId = PreferencesHelper.getBinancePayId(this)
                 val message = WhatsAppHelper.generateBinancePaymentMessage(payId, amountUsd)
                 val qrUri = PreferencesHelper.getBinanceQrUri(this)?.let { Uri.parse(it) }
@@ -2041,6 +2084,13 @@ class MainActivity : AppCompatActivity() {
                 dialog.dismiss()
                 return@setOnClickListener
             }
+
+            PreferencesHelper.saveExpectedCharge(
+                context = this,
+                expectedLocal = amountVes,
+                expectedUsd = amountUsd,
+                isCrypto = false
+            )
 
             val message = WhatsAppHelper.generatePaymentMessage(
                 profile = profile,
@@ -2209,6 +2259,16 @@ class MainActivity : AppCompatActivity() {
                 val profile = PreferencesHelper.getUserProfile(this)
                 val amountUsd = if (countryProfile.supportsExchangeRate && profile.bcvRate > 0) amount / profile.bcvRate else amount
 
+                if (amount > 0.0 || amountUsd > 0.0) {
+                    val isCrypto = bankCode.equals("BINANCE", ignoreCase = true)
+                    PreferencesHelper.saveExpectedCharge(
+                        context = this,
+                        expectedLocal = if (isCrypto) 0.0 else amount,
+                        expectedUsd = amountUsd,
+                        isCrypto = isCrypto
+                    )
+                }
+
                 val intent = Intent(this, FullScreenQrActivity::class.java).apply {
                     putExtra(FullScreenQrActivity.EXTRA_AMOUNT_VES, amount)
                     putExtra(FullScreenQrActivity.EXTRA_AMOUNT_USD, amountUsd)
@@ -2338,6 +2398,14 @@ class MainActivity : AppCompatActivity() {
         binding.chipGroupLedgerFilter.setOnCheckedStateChangeListener { _, _ ->
             loadTodayLedger()
         }
+
+        binding.etLedgerSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                loadTodayLedger()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
         binding.btnRescanNotifications.setOnClickListener {
             // 1. Siempre refrescar la tabla de Jornada y Libreta de inmediato
@@ -2894,10 +2962,42 @@ class MainActivity : AppCompatActivity() {
                 notes = cleanNote
             )
 
+            val updatedDebtor = dbHelper.getDebtorById(debtor.id)
+            val remainingDebtUsd = (updatedDebtor?.debtAmountUsd ?: 0.0).coerceAtLeast(0.0)
             Toast.makeText(this, "✅ Abono de ${debtor.name} registrado y sumado a Jornada", Toast.LENGTH_SHORT).show()
             dialog.dismiss()
             loadDebtors()
             loadTodayLedger()
+
+            AlertDialog.Builder(this)
+                .setTitle("✅ Abono Registrado")
+                .setMessage(
+                    String.format(
+                        Locale.US,
+                        "Se registró el abono de %s.\nSaldo restante: $%.2f USD\n\n¿Deseas enviar el comprobante digital por WhatsApp?",
+                        debtor.name,
+                        remainingDebtUsd
+                    )
+                )
+                .setPositiveButton("🧾 Enviar Recibo") { _, _ ->
+                    ReceiptHelper.shareReceiptViaWhatsApp(
+                        context = this,
+                        data = ReceiptHelper.ReceiptData(
+                            amountLocal = amountVes,
+                            amountUsd = amountUsd,
+                            isCrypto = false,
+                            bankName = "Abono en Tienda",
+                            reference = cleanNote.ifEmpty { "LIBRETA" },
+                            senderOrClient = debtor.name,
+                            debtorName = debtor.name,
+                            remainingDebtUsd = remainingDebtUsd
+                        ),
+                        customerPhone = debtor.phone.orEmpty(),
+                        countryProfile = countryProfile
+                    )
+                }
+                .setNegativeButton("Cerrar", null)
+                .show()
         }
 
         dialog.show()
@@ -3455,10 +3555,17 @@ class MainActivity : AppCompatActivity() {
             else -> "MOVIMIENTOS DE HOY"
         }
 
-        val (income, expense, count) = dbHelper.getTodaySummary(startTime, endTime)
-        val net = income - expense
         val profile = PreferencesHelper.getUserProfile(this)
         val countryProfile = PreferencesHelper.getCountryProfile(this)
+        val summary = dbHelper.getPeriodFinancialSummary(
+            startOfDay = startTime,
+            endOfDay = endTime,
+            excludeCryptoFromLocal = !countryProfile.supportsExchangeRate
+        )
+        val income = summary.localIncome
+        val expense = summary.localExpense
+        val count = summary.totalIncomeCount
+        val net = summary.netLocal
         val localSym = countryProfile.localCurrencySymbol
 
         val netUsd = if (profile.bcvRate > 0) net / profile.bcvRate else 0.0
@@ -3469,6 +3576,8 @@ class MainActivity : AppCompatActivity() {
         binding.tvNetProfitVes.text = String.format(Locale.US, "%s %.2f", localSym, net)
         binding.tvNetProfitUsd.text = if (countryProfile.supportsExchangeRate) {
             String.format(Locale.US, "≈ $%.2f USD", netUsd)
+        } else if (summary.cryptoIncomeUsd > 0.0 || summary.cryptoExpenseUsd > 0.0) {
+            String.format(Locale.US, "🟡 Binance Pay: $%.2f USDT • ${countryProfile.localCurrencyCode}", summary.netCryptoUsd)
         } else {
             "${countryProfile.flagEmoji} ${countryProfile.displayName} (${countryProfile.localCurrencyCode})"
         }
@@ -3488,15 +3597,33 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val transactions = dbHelper.getTransactionsBetween(startTime, endTime)
+        val allTransactions = dbHelper.getTransactionsBetween(startTime, endTime)
+        val searchQuery = binding.etLedgerSearch.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val transactions = if (searchQuery.isEmpty()) {
+            allTransactions
+        } else {
+            allTransactions.filter { tx ->
+                tx.reference.lowercase(Locale.ROOT).contains(searchQuery) ||
+                    tx.bankName.lowercase(Locale.ROOT).contains(searchQuery) ||
+                    tx.senderName.lowercase(Locale.ROOT).contains(searchQuery) ||
+                    tx.note.lowercase(Locale.ROOT).contains(searchQuery) ||
+                    tx.category.lowercase(Locale.ROOT).contains(searchQuery) ||
+                    String.format(Locale.US, "%.2f", tx.amount).contains(searchQuery) ||
+                    String.format(Locale.US, "%.2f", tx.amountUsd).contains(searchQuery)
+            }
+        }
         binding.layoutTransactionsContainer.removeAllViews()
 
         if (transactions.isEmpty()) {
             binding.tvEmptyTransactions.visibility = View.VISIBLE
-            binding.tvEmptyTransactions.text = when (checkedFilterId) {
-                R.id.chipLedgerYesterday -> "No se registraron cobros ni gastos ayer"
-                R.id.chipLedgerAll -> "Aún no hay movimientos en el historial"
-                else -> "Aún no hay cobros ni gastos registrados hoy"
+            binding.tvEmptyTransactions.text = if (searchQuery.isNotEmpty()) {
+                "No hay movimientos que coincidan con \"$searchQuery\""
+            } else {
+                when (checkedFilterId) {
+                    R.id.chipLedgerYesterday -> "No se registraron cobros ni gastos ayer"
+                    R.id.chipLedgerAll -> "Aún no hay movimientos en el historial"
+                    else -> "Aún no hay cobros ni gastos registrados hoy"
+                }
             }
         } else {
             binding.tvEmptyTransactions.visibility = View.GONE
@@ -3722,12 +3849,17 @@ class MainActivity : AppCompatActivity() {
         dialogBinding.etEditTxNote.setText(tx.note)
 
         // Si es un Ingreso (Pago Móvil / Cobro), mostrar sección para conciliar con un Fiado de la Libreta
+        var receiptDebtorName: String? = null
+        var receiptRemainingDebtUsd: Double? = null
         if (isIncome) {
             dialogBinding.layoutTxFiadoSection.visibility = View.VISIBLE
+            dialogBinding.btnSendTxReceipt.visibility = View.VISIBLE
             val linkedEntry = dbHelper.getLedgerEntryByTransactionId(tx.id)
             if (linkedEntry != null) {
                 val linkedDebtor = dbHelper.getDebtorById(linkedEntry.debtorId)
                 val debtorName = linkedDebtor?.name ?: "Cliente"
+                receiptDebtorName = debtorName
+                receiptRemainingDebtUsd = (linkedDebtor?.debtAmountUsd ?: 0.0).coerceAtLeast(0.0)
                 dialogBinding.tvTxFiadoStatus.text = String.format(
                     Locale.US,
                     "✅ Aplicado como pago de fiado a: %s ($%.2f USD descontados)",
@@ -3742,8 +3874,42 @@ class MainActivity : AppCompatActivity() {
                     showAssignTransactionToDebtorDialog(tx, dialog)
                 }
             }
+
+            dialogBinding.btnSendTxReceipt.setOnClickListener {
+                val isCrypto = tx.bankCode.equals("BINANCE", ignoreCase = true) ||
+                    tx.category.contains("Binance", ignoreCase = true) ||
+                    tx.category.contains("Cripto", ignoreCase = true)
+                ReceiptHelper.shareReceiptViaWhatsApp(
+                    context = this,
+                    data = ReceiptHelper.ReceiptData(
+                        amountLocal = tx.amount,
+                        amountUsd = tx.amountUsd,
+                        isCrypto = isCrypto,
+                        bankName = tx.bankName.ifEmpty { TransactionCategories.getCategoryDisplayName(tx.category) },
+                        reference = tx.reference,
+                        senderOrClient = tx.senderName.ifEmpty { receiptDebtorName.orEmpty() },
+                        timestampMillis = tx.timestamp,
+                        debtorName = receiptDebtorName,
+                        remainingDebtUsd = receiptRemainingDebtUsd
+                    )
+                )
+            }
         } else {
             dialogBinding.layoutTxFiadoSection.visibility = View.GONE
+            dialogBinding.btnSendTxReceipt.visibility = View.GONE
+        }
+
+        val isMirrorLocked = PreferencesHelper.isMirrorReadOnlyCashier(this)
+        if (isMirrorLocked) {
+            dialogBinding.etEditTxAmount.isEnabled = false
+            dialogBinding.etEditTxReference.isEnabled = false
+            dialogBinding.etEditTxNote.isEnabled = false
+            dialogBinding.btnAssignTxToFiado.visibility = View.GONE
+            dialogBinding.layoutEditTxActions.visibility = View.GONE
+            dialogBinding.tvEditTxMirrorLockNotice.visibility = View.VISIBLE
+        } else {
+            dialogBinding.layoutEditTxActions.visibility = View.VISIBLE
+            dialogBinding.tvEditTxMirrorLockNotice.visibility = View.GONE
         }
 
         dialogBinding.btnSaveEditTx.setOnClickListener {
@@ -5904,6 +6070,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     updateLicenseBadge()
                     updateShiftUI()
+                    updateMirrorStatusBanner()
+                    startMirrorLoop()
 
                     if (!wasPro && isProNow) {
                         showProActivatedCelebrationDialog(daysRemaining)
@@ -6739,69 +6907,164 @@ class MainActivity : AppCompatActivity() {
         bank: String,
         phone: String,
         amountUsd: Double = 0.0,
-        isCrypto: Boolean = false
+        isCrypto: Boolean = false,
+        expectedAmount: Double = 0.0,
+        missingAmount: Double = 0.0
     ) {
-        celebrationDialog?.dismiss()
-        celebrationDismissHandler.removeCallbacksAndMessages(null)
+        celebrationDialog = CelebrationDialogHelper.show(
+            activity = this,
+            handler = celebrationDismissHandler,
+            previousDialog = celebrationDialog,
+            amount = amount,
+            ref = ref,
+            bank = bank,
+            phone = phone,
+            amountUsd = amountUsd,
+            isCrypto = isCrypto,
+            expectedAmount = expectedAmount,
+            missingAmount = missingAmount,
+            onFinished = { celebrationDialog = null }
+        )
+    }
 
-        val dialogBinding = DialogPaymentCelebrationBinding.inflate(layoutInflater)
+    // ═══════════════════════════════════════════════════════════════════
+    // MODO CAJA ESPEJO (Estado en vivo, Polling y Alertas en Caja)
+    // ═══════════════════════════════════════════════════════════════════
+
+    private fun updateMirrorStatusBanner() {
+        val banner = binding.tvMirrorStatusBanner
+        when {
+            PreferencesHelper.isMirrorOwner(this) -> {
+                val label = PreferencesHelper.getMirrorPeerLabel(this).ifEmpty { "Caja Espejo" }
+                banner.visibility = View.VISIBLE
+                banner.text = "🪞 EMISOR CAJA ESPEJO • Retransmitiendo a $label"
+                banner.setBackgroundColor(Color.parseColor("#E0F2FE"))
+                banner.setTextColor(Color.parseColor("#0369A1"))
+            }
+            PreferencesHelper.isMirrorCashier(this) -> {
+                val peer = PreferencesHelper.getMirrorPeerLabel(this).ifEmpty { "Dueño" }
+                val roBadge = if (PreferencesHelper.isMirrorReadOnlyCashier(this)) " • 🔒 Solo lectura" else ""
+                banner.visibility = View.VISIBLE
+                if (PreferencesHelper.isMirrorOwnerOnline(this)) {
+                    banner.text = "🟢 CAJA ESPEJO EN LÍNEA • Dueño: $peer$roBadge"
+                    banner.setBackgroundColor(Color.parseColor("#E8F5E9"))
+                    banner.setTextColor(Color.parseColor("#1B5E20"))
+                } else {
+                    val lastSeen = PreferencesHelper.getMirrorOwnerLastSeen(this).ifEmpty { "Sin señal" }
+                    banner.text = "🔴 DUEÑO SIN SEÑAL ($lastSeen) • $peer$roBadge"
+                    banner.setBackgroundColor(Color.parseColor("#FFEBEE"))
+                    banner.setTextColor(Color.parseColor("#B71C1C"))
+                }
+            }
+            else -> {
+                banner.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun stopMirrorLoop() {
+        mirrorLoopJob?.cancel()
+        mirrorLoopJob = null
+    }
+
+    private fun startMirrorLoop() {
+        stopMirrorLoop()
+        if (!PreferencesHelper.isMirrorOwner(this) && !PreferencesHelper.isMirrorCashier(this)) {
+            return
+        }
+        mirrorLoopJob = lifecycleScope.launch {
+            while (isActive) {
+                when {
+                    PreferencesHelper.isMirrorOwner(this@MainActivity) -> {
+                        ZeasySyncManager.sendMirrorHeartbeat(this@MainActivity)
+                        if (!isFinishing && !isDestroyed) {
+                            updateMirrorStatusBanner()
+                        }
+                        delay(25_000L)
+                    }
+                    PreferencesHelper.isMirrorCashier(this@MainActivity) -> {
+                        val afterId = PreferencesHelper.getMirrorLastEventId(this@MainActivity)
+                        val resp = ZeasySyncManager.fetchMirrorEvents(this@MainActivity, afterId)
+                        if (!isFinishing && !isDestroyed) {
+                            updateMirrorStatusBanner()
+                            if (resp != null && resp.events.isNotEmpty()) {
+                                resp.events.forEach { ev ->
+                                    PreferencesHelper.setMirrorLastEventId(this@MainActivity, ev.id)
+                                    processMirrorIncomingEvent(ev)
+                                }
+                            }
+                        }
+                        delay(4_000L)
+                    }
+                    else -> break
+                }
+            }
+        }
+    }
+
+    private fun processMirrorIncomingEvent(ev: ZeasySyncManager.MirrorEventDto) {
+        val dup = dbHelper.hasDuplicateIncome(
+            reference = ev.reference,
+            amountVes = ev.amountLocal,
+            amountUsd = ev.amountUsd,
+            sinceTimestamp = ev.timestampMs - 3_600_000L,
+            isCrypto = ev.isCrypto,
+            sender = ev.senderName
+        )
+        if (dup) return
+
+        val category = if (ev.isCrypto) {
+            "Cripto / Binance Pay"
+        } else {
+            com.cobrix.pocket.data.model.TransactionCategories.INCOME_AUTO_PAGO_MOVIL
+        }
+        val combinedNote = listOfNotNull(
+            ev.note.takeIf { it.isNotBlank() },
+            "🪞 Recibido vía Caja Espejo"
+        ).joinToString(" • ")
+
+        val tx = Transaction(
+            amount = ev.amountLocal,
+            amountUsd = ev.amountUsd,
+            reference = ev.reference,
+            bankCode = ev.bankCode,
+            bankName = ev.bankName,
+            senderName = ev.senderName,
+            type = TransactionType.INCOME,
+            category = category,
+            note = combinedNote,
+            timestamp = ev.timestampMs,
+            isManual = false
+        )
+        val insertedId = dbHelper.insertTransaction(tx)
+        if (insertedId <= 0L) return
+
         val profile = PreferencesHelper.getUserProfile(this)
-        val countryProfile = PreferencesHelper.getCountryProfile(this)
-
-        val isCryptoPayment = isCrypto || bank.contains("Binance", ignoreCase = true) || bank.contains("Cripto", ignoreCase = true)
-        if (isCryptoPayment && amountUsd > 0.0) {
-            dialogBinding.tvCelebrationAmountVes.text = String.format(Locale.US, "$%.2f USDT", amountUsd)
-            dialogBinding.tvCelebrationAmountUsd.text = if (countryProfile.supportsExchangeRate) {
-                String.format(Locale.US, "≈ Bs. %.2f (Tasa %.2f)", amount, profile.bcvRate)
+        if (PreferencesHelper.isShiftActive(this) && profile.soundboxMode != "MUTED") {
+            if (profile.soundboxMode == "VOICE" && PlanCapabilityManager.canUseVoiceSoundbox(this)) {
+                if (ev.isCrypto) {
+                    soundHelper?.announceCryptoPayment(ev.amountUsd, "dólares")
+                } else {
+                    soundHelper?.announcePayment(ev.amountLocal)
+                }
             } else {
-                String.format(Locale.US, "≈ %s %.2f %s", countryProfile.localCurrencySymbol, amount, countryProfile.localCurrencyCode)
+                soundHelper?.playCashRegisterSound()
             }
-        } else if (countryProfile.supportsExchangeRate) {
-            val calcUsd = if (profile.bcvRate > 0) amount / profile.bcvRate else 0.0
-            dialogBinding.tvCelebrationAmountVes.text = String.format(Locale.US, "Bs. %.2f", amount)
-            dialogBinding.tvCelebrationAmountUsd.text = String.format(Locale.US, "≈ $%.2f USD (Tasa %.2f)", calcUsd, profile.bcvRate)
+        }
+
+        loadTodayLedger()
+        val displayBank = if (ev.bankName.isNotBlank()) "${ev.bankName} (Espejo)" else "Caja Espejo"
+        if (PreferencesHelper.isCelebrationScreenEnabled(this)) {
+            showPaymentCelebrationDialog(
+                amount = ev.amountLocal,
+                ref = ev.reference,
+                bank = displayBank,
+                phone = ev.senderName,
+                amountUsd = ev.amountUsd,
+                isCrypto = ev.isCrypto
+            )
         } else {
-            dialogBinding.tvCelebrationAmountVes.text = String.format(Locale.US, "%s %.2f", countryProfile.localCurrencySymbol, amount)
-            dialogBinding.tvCelebrationAmountUsd.text = "${countryProfile.flagEmoji} Pago verificado en ${countryProfile.localCurrencyCode}"
+            Toast.makeText(this, "🪞 Nuevo cobro recibido vía Caja Espejo", Toast.LENGTH_SHORT).show()
         }
-        dialogBinding.tvCelebrationBank.text = bank.ifEmpty { profile.bankName }
-        dialogBinding.tvCelebrationRef.text = if (ref.isNotEmpty()) "Ref: •••• $ref" else "Ref confirmada"
-
-        if (phone.isNotBlank()) {
-            dialogBinding.layoutCelebrationPhone.visibility = View.VISIBLE
-            dialogBinding.tvCelebrationPhone.text = phone
-        } else {
-            dialogBinding.layoutCelebrationPhone.visibility = View.GONE
-        }
-
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogBinding.root)
-            .setCancelable(true)
-            .create()
-
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-
-        dialogBinding.layoutCelebrationRoot.setOnClickListener {
-            dialog.dismiss()
-        }
-
-        dialog.setOnDismissListener {
-            dialogBinding.confettiView.stopConfetti()
-            celebrationDismissHandler.removeCallbacksAndMessages(null)
-            celebrationDialog = null
-        }
-
-        celebrationDialog = dialog
-        dialog.show()
-
-        // Disparar lluvia de confetis
-        dialogBinding.confettiView.startConfetti()
-
-        // Desaparecer automáticamente tras 3.8 segundos
-        celebrationDismissHandler.postDelayed({
-            if (!isFinishing && !isDestroyed && dialog.isShowing) {
-                dialog.dismiss()
-            }
-        }, 3800)
     }
 }

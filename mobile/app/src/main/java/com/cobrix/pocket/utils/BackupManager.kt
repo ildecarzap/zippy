@@ -293,21 +293,26 @@ object BackupManager {
                 val enabledArr = p.optJSONArray("enabledBanks")
                 if (enabledArr != null) {
                     for (i in 0 until enabledArr.length()) {
-                        enabledSet.add(enabledArr.getString(i))
+                        val rawEnabled = enabledArr.getString(i)
+                        enabledSet.add(if (rawEnabled == "0178") "0104" else rawEnabled)
                     }
                 } else {
                     enabledSet.addAll(PreferencesHelper.DEFAULT_ENABLED_BANKS)
                 }
 
                 val curProfile = PreferencesHelper.getUserProfile(context)
-                val defaultBankCode = curProfile.bankCode.ifEmpty { "0178" }
-                val defaultBankName = curProfile.bankName.ifEmpty { "Ubii App" }
+                val defaultBankCode = curProfile.bankCode.ifEmpty { "0104" }
+                val defaultBankName = curProfile.bankName.ifEmpty { "Ubii App (BVC)" }
+                val restoredCode = p.optString("bankCode", defaultBankCode).let { if (it == "0178") "0104" else it }
+                val restoredName = p.optString("bankName", defaultBankName).let {
+                    if (restoredCode == "0104" && it == "Ubii App") "Ubii App (BVC)" else it
+                }
 
                 val profile = UserProfile(
                     merchantName = merchant,
                     businessCategory = p.optString("businessCategory", curProfile.businessCategory.ifEmpty { "Comercio" }),
-                    bankCode = p.optString("bankCode", defaultBankCode),
-                    bankName = p.optString("bankName", defaultBankName),
+                    bankCode = restoredCode,
+                    bankName = restoredName,
                     phoneNumber = p.optString("phoneNumber", curProfile.phoneNumber),
                     idCard = p.optString("idCard", curProfile.idCard),
                     email = p.optString("email", curProfile.email),

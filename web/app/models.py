@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Float, Text
+from sqlalchemy import Column, Integer, BigInteger, String, Boolean, DateTime, Float, Text
 from app.database import Base
 
 class DeviceLicense(Base):
@@ -29,6 +29,12 @@ class DeviceLicense(Base):
 
     # Código de activación autogenerado para soporte manual
     activation_code = Column(String(50), unique=True, index=True, nullable=True)
+
+    # Configuración Modo Caja Espejo (Admin-provisioned a demanda)
+    mirror_role = Column(String(20), default="NONE", nullable=False)  # NONE, OWNER, CASHIER
+    mirror_owner_device_id = Column(String(100), index=True, nullable=True)
+    mirror_read_only = Column(Boolean, default=True, nullable=False)
+    mirror_owner_last_seen_at = Column(DateTime, nullable=True)
 
     @property
     def is_pro_active(self) -> bool:
@@ -98,3 +104,21 @@ class DashboardAccessPin(Base):
     expires_at = Column(DateTime, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     is_used = Column(Boolean, default=False, nullable=False)
+
+
+class MirrorPaymentEvent(Base):
+    """Eventos de pago retransmitidos en tiempo real del Dueño (Emisor) a su(s) Caja(s) Espejo."""
+    __tablename__ = "zippy_mirror_payment_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner_device_id = Column(String(100), index=True, nullable=False)
+    amount_local = Column(Float, default=0.0, nullable=False)
+    amount_usd = Column(Float, default=0.0, nullable=False)
+    is_crypto = Column(Boolean, default=False, nullable=False)
+    bank_code = Column(String(30), default="", nullable=False)
+    bank_name = Column(String(120), default="", nullable=False)
+    reference = Column(String(80), default="", nullable=False)
+    sender_name = Column(String(150), default="", nullable=False)
+    note = Column(String(255), default="", nullable=False)
+    event_timestamp_ms = Column(BigInteger, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True, nullable=False)

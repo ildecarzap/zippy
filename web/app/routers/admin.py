@@ -477,6 +477,24 @@ async def get_license_details(
         for t in transactions
     ]
 
+    available_owners = db.query(DeviceLicense).filter(
+        DeviceLicense.id != device.id,
+        DeviceLicense.is_active == True
+    ).order_by(DeviceLicense.created_at.desc()).limit(200).all()
+    available_owners_sorted = sorted(
+        available_owners,
+        key=lambda x: (0 if (getattr(x, "mirror_role", "NONE") or "NONE") == "OWNER" else 1, x.merchant_name.lower())
+    )
+    linked_cashiers = db.query(DeviceLicense).filter(
+        DeviceLicense.mirror_owner_device_id == device.device_id,
+        DeviceLicense.mirror_role == "CASHIER"
+    ).all()
+    mirror_owner_obj = None
+    if getattr(device, "mirror_owner_device_id", None):
+        mirror_owner_obj = db.query(DeviceLicense).filter(
+            DeviceLicense.device_id == device.mirror_owner_device_id
+        ).first()
+
     return JSONResponse({
         "id": device.id,
         "device_id": device.device_id,
@@ -499,6 +517,23 @@ async def get_license_details(
         "trial_ends_at": device.trial_ends_at.strftime("%d/%m/%Y") if device.trial_ends_at else None,
         "pending_payment_url": device.pending_payment_url,
         "pending_debt_id": device.pending_debt_id,
+        "mirror_role": (getattr(device, "mirror_role", "NONE") or "NONE").upper(),
+        "mirror_owner_device_id": getattr(device, "mirror_owner_device_id", "") or "",
+        "mirror_owner_name": mirror_owner_obj.merchant_name if mirror_owner_obj else "",
+        "mirror_read_only": bool(getattr(device, "mirror_read_only", True)),
+        "linked_cashiers": [
+            {"id": c.id, "merchant_name": c.merchant_name, "device_id": c.device_id}
+            for c in linked_cashiers
+        ],
+        "available_owners": [
+            {
+                "device_id": o.device_id,
+                "merchant_name": o.merchant_name,
+                "phone": o.phone or "",
+                "is_owner": (getattr(o, "mirror_role", "NONE") or "NONE").upper() == "OWNER"
+            }
+            for o in available_owners_sorted
+        ],
         "transactions": tx_list
     })
 
@@ -526,6 +561,63 @@ async def change_device_country(
     logger.info(f"🌎 [ADMIN] País de operación cambiado de {old_country} a {target_country} para #{device.id} ({device.merchant_name}) por {current_admin.username}")
     return RedirectResponse(
         url=f"/{settings.ADMIN_SECRET_PATH}/dashboard?success=country_updated",
+        status_code=status.HTTP_303_SEE_OTHER
+    )
+
+
+@router.post("/licenses/{license_id}/configure-mirror")
+async def configure_mirror_mode(
+    license_id: int,
+    mirror_role: str = Form("NONE"),
+    mirror_owner_device_id: Optional[str] = Form(""),
+    mirror_read_only: Optional[str] = Form(None),
+    current_admin: AdminUser = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """Configura el Modo Caja Espejo (Dueño Emisor / Caja Receptora) a demanda desde Soporte."""
+    device = db.query(DeviceLicense).filter(DeviceLicense.id == license_id).first()
+    if not device:
+        raise HTTPException(status_code=404, detail="Dispositivo no encontrado")
+
+    role = (mirror_role or "NONE").strip().upper()
+    if role not in ("NONE", "OWNER", "CASHIER"):
+        raise HTTPException(status_code=400, detail="Rol de Caja Espejo inválido")
+
+    if role == "NONE":
+        device.mirror_role = "NONE"
+        device.mirror_owner_device_id = None
+        device.mirror_read_only = True
+        # Desvincular cajas si este dispositivo deja de ser dueño
+        linked_cashiers = db.query(DeviceLicense).filter(
+            DeviceLicense.mirror_owner_device_id == device.device_id,
+            DeviceLicense.mirror_role == "CASHIER"
+        ).all()
+        for c in linked_cashiers:
+            c.mirror_role = "NONE"
+            c.mirror_owner_device_id = None
+    elif role == "OWNER":
+        device.mirror_role = "OWNER"
+        device.mirror_owner_device_id = None
+        device.mirror_read_only = False
+    else:
+        owner_id = (mirror_owner_device_id or "").strip()
+        if not owner_id or owner_id == device.device_id:
+            raise HTTPException(status_code=400, detail="Debes seleccionar un teléfono Dueño válido diferente a este dispositivo")
+        owner = db.query(DeviceLicense).filter(DeviceLicense.device_id == owner_id).first()
+        if not owner:
+            raise HTTPException(status_code=404, detail="Teléfono Dueño seleccionado no encontrado")
+        if (getattr(owner, "mirror_role", "NONE") or "NONE").upper() != "OWNER":
+            owner.mirror_role = "OWNER"
+            owner.mirror_owner_device_id = None
+            owner.mirror_read_only = False
+        device.mirror_role = "CASHIER"
+        device.mirror_owner_device_id = owner.device_id
+        device.mirror_read_only = bool(mirror_read_only in ("1", "true", "True", "on", "yes"))
+
+    db.commit()
+    logger.info(f"🪞 [ADMIN] Caja Espejo configurada para #{device.id} ({device.merchant_name}): role={device.mirror_role}, owner={device.mirror_owner_device_id}, read_only={device.mirror_read_only} por {current_admin.username}")
+    return RedirectResponse(
+        url=f"/{settings.ADMIN_SECRET_PATH}/dashboard?success=mirror_updated",
         status_code=status.HTTP_303_SEE_OTHER
     )
 

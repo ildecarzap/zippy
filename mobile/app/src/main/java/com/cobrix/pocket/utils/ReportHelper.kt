@@ -49,36 +49,69 @@ object ReportHelper {
         val incomeCount: Int,
         val expenseCount: Int,
         val incomeByCategory: Map<String, Pair<Double, Int>>,
-        val expenseByCategory: Map<String, Pair<Double, Int>>
+        val expenseByCategory: Map<String, Pair<Double, Int>>,
+        val cryptoIncomeUsd: Double = 0.0,
+        val cryptoExpenseUsd: Double = 0.0,
+        val cryptoIncomeCount: Int = 0
     )
 
-    fun calculateFinancials(transactions: List<Transaction>, bcvRate: Double): ReportFinancials {
+    fun calculateFinancials(
+        transactions: List<Transaction>,
+        bcvRate: Double,
+        excludeCryptoFromLocal: Boolean = false
+    ): ReportFinancials {
         var totalIncomeVes = 0.0
         var totalExpenseVes = 0.0
         var directSalesVes = 0.0
         var fiadoRecoveryVes = 0.0
         var incomeCount = 0
         var expenseCount = 0
+        var cryptoIncomeUsd = 0.0
+        var cryptoExpenseUsd = 0.0
+        var cryptoIncomeCount = 0
 
         val incomeMap = mutableMapOf<String, Pair<Double, Int>>()
         val expenseMap = mutableMapOf<String, Pair<Double, Int>>()
 
         for (tx in transactions) {
+            val isCrypto = tx.bankCode.equals("BINANCE", ignoreCase = true) ||
+                tx.category.contains("Binance", ignoreCase = true) ||
+                tx.category.contains("Cripto", ignoreCase = true)
+
             if (tx.type == TransactionType.INCOME) {
-                totalIncomeVes += tx.amount
-                if (tx.category == TransactionCategories.INCOME_ABONO_FIADO) {
-                    fiadoRecoveryVes += tx.amount
-                } else {
-                    directSalesVes += tx.amount
+                if (isCrypto) {
+                    cryptoIncomeUsd += tx.amountUsd
+                    cryptoIncomeCount++
                 }
-                incomeCount++
-                val cur = incomeMap[tx.category] ?: Pair(0.0, 0)
-                incomeMap[tx.category] = Pair(cur.first + tx.amount, cur.second + 1)
+                if (isCrypto && excludeCryptoFromLocal) {
+                    incomeCount++
+                    val cur = incomeMap[tx.category] ?: Pair(0.0, 0)
+                    incomeMap[tx.category] = Pair(cur.first + tx.amountUsd, cur.second + 1)
+                } else {
+                    totalIncomeVes += tx.amount
+                    if (tx.category == TransactionCategories.INCOME_ABONO_FIADO) {
+                        fiadoRecoveryVes += tx.amount
+                    } else {
+                        directSalesVes += tx.amount
+                    }
+                    incomeCount++
+                    val cur = incomeMap[tx.category] ?: Pair(0.0, 0)
+                    incomeMap[tx.category] = Pair(cur.first + tx.amount, cur.second + 1)
+                }
             } else {
-                totalExpenseVes += tx.amount
-                expenseCount++
-                val cur = expenseMap[tx.category] ?: Pair(0.0, 0)
-                expenseMap[tx.category] = Pair(cur.first + tx.amount, cur.second + 1)
+                if (isCrypto) {
+                    cryptoExpenseUsd += tx.amountUsd
+                }
+                if (isCrypto && excludeCryptoFromLocal) {
+                    expenseCount++
+                    val cur = expenseMap[tx.category] ?: Pair(0.0, 0)
+                    expenseMap[tx.category] = Pair(cur.first + tx.amountUsd, cur.second + 1)
+                } else {
+                    totalExpenseVes += tx.amount
+                    expenseCount++
+                    val cur = expenseMap[tx.category] ?: Pair(0.0, 0)
+                    expenseMap[tx.category] = Pair(cur.first + tx.amount, cur.second + 1)
+                }
             }
         }
 
@@ -103,7 +136,10 @@ object ReportHelper {
             incomeCount = incomeCount,
             expenseCount = expenseCount,
             incomeByCategory = incomeMap,
-            expenseByCategory = expenseMap
+            expenseByCategory = expenseMap,
+            cryptoIncomeUsd = cryptoIncomeUsd,
+            cryptoExpenseUsd = cryptoExpenseUsd,
+            cryptoIncomeCount = cryptoIncomeCount
         )
     }
 
@@ -119,7 +155,11 @@ object ReportHelper {
     ): String {
         val now = Date()
         val isBiCurrency = countryProfile.supportsExchangeRate
-        val financials = calculateFinancials(transactions, if (isBiCurrency) profile.bcvRate else 1.0)
+        val financials = calculateFinancials(
+            transactions = transactions,
+            bcvRate = if (isBiCurrency) profile.bcvRate else 1.0,
+            excludeCryptoFromLocal = !isBiCurrency
+        )
         val sb = StringBuilder()
         val currencySym = if (isBiCurrency) "Bs." else countryProfile.localCurrencySymbol
 
@@ -147,7 +187,9 @@ object ReportHelper {
                     val amountUsd = if (profile.bcvRate > 0) amountVes / profile.bcvRate else 0.0
                     sb.append("• $displayName ($count): Bs. ${String.format(Locale.US, "%.2f", amountVes)} ($${String.format(Locale.US, "%.2f", amountUsd)})\n")
                 } else {
-                    sb.append("• $displayName ($count): $currencySym ${String.format(Locale.US, "%.2f", amountVes)}\n")
+                    val isCryptoCat = category.contains("Binance", ignoreCase = true) || category.contains("Cripto", ignoreCase = true)
+                    val formattedCat = if (isCryptoCat) "$${String.format(Locale.US, "%.2f", amountVes)} USDT" else "$currencySym ${String.format(Locale.US, "%.2f", amountVes)}"
+                    sb.append("• $displayName ($count): $formattedCat\n")
                 }
             }
             if (financials.fiadoRecoveryVes > 0.0) {
@@ -163,7 +205,11 @@ object ReportHelper {
         if (isBiCurrency) {
             sb.append("🟢 *TOTAL INGRESOS EN CAJA:* Bs. ${String.format(Locale.US, "%.2f", financials.totalIncomeVes)} ($${String.format(Locale.US, "%.2f", financials.totalIncomeUsd)})\n\n")
         } else {
-            sb.append("🟢 *TOTAL INGRESOS EN CAJA:* $currencySym ${String.format(Locale.US, "%.2f", financials.totalIncomeVes)}\n\n")
+            sb.append("🟢 *TOTAL INGRESOS EN CAJA:* $currencySym ${String.format(Locale.US, "%.2f", financials.totalIncomeVes)}\n")
+            if (financials.cryptoIncomeUsd > 0.0) {
+                sb.append("🟡 *TOTAL CRIPTO (Binance Pay):* +$${String.format(Locale.US, "%.2f", financials.cryptoIncomeUsd)} USDT (${financials.cryptoIncomeCount} cobros)\n")
+            }
+            sb.append("\n")
         }
 
         sb.append("📉 *DESGLOSE DE GASTOS OPERATIVOS:*\n")
@@ -289,7 +335,11 @@ object ReportHelper {
         val countryProfile = PreferencesHelper.getCountryProfile(context)
         val isBiCurrency = countryProfile.supportsExchangeRate
         val currencySym = if (isBiCurrency) "Bs." else countryProfile.localCurrencySymbol
-        val financials = calculateFinancials(transactions, if (isBiCurrency) profile.bcvRate else 1.0)
+        val financials = calculateFinancials(
+            transactions = transactions,
+            bcvRate = if (isBiCurrency) profile.bcvRate else 1.0,
+            excludeCryptoFromLocal = !isBiCurrency
+        )
 
         val pageWidth = 595 // A4 standard width in points (72 dpi)
         val pageHeight = 842 // A4 standard height
@@ -411,6 +461,8 @@ object ReportHelper {
         canvas.drawText("$currencySym ${String.format(Locale.US, "%.2f", financials.totalIncomeVes)}", margin + 8f, y + 32f, paintIncome)
         if (isBiCurrency) {
             canvas.drawText("≈ $${String.format(Locale.US, "%.2f", financials.totalIncomeUsd)} USD", margin + 8f, y + 45f, paintLabel)
+        } else if (financials.cryptoIncomeUsd > 0.0) {
+            canvas.drawText("+ $${String.format(Locale.US, "%.2f", financials.cryptoIncomeUsd)} USDT", margin + 8f, y + 45f, paintLabel)
         } else {
             canvas.drawText("${countryProfile.localCurrencyCode} directo", margin + 8f, y + 45f, paintLabel)
         }
@@ -468,7 +520,9 @@ object ReportHelper {
                 val displayName = TransactionCategories.getCategoryDisplayName(category)
                 canvas.drawText(displayName, margin, y, paintTableText)
                 canvas.drawText("$count cobros", margin + 260f, y, paintTableText)
-                canvas.drawText("$currencySym ${String.format(Locale.US, "%.2f", amtVes)}", margin + 350f, y, paintIncome)
+                val isCryptoCat = !isBiCurrency && (category.contains("Binance", ignoreCase = true) || category.contains("Cripto", ignoreCase = true))
+                val amtStr = if (isCryptoCat) "$${String.format(Locale.US, "%.2f", amtVes)} USDT" else "$currencySym ${String.format(Locale.US, "%.2f", amtVes)}"
+                canvas.drawText(amtStr, margin + 350f, y, paintIncome)
                 if (isBiCurrency) {
                     val amtUsd = if (profile.bcvRate > 0) amtVes / profile.bcvRate else 0.0
                     canvas.drawText("$${String.format(Locale.US, "%.2f", amtUsd)}", margin + 440f, y, paintTableText)
