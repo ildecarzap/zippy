@@ -481,7 +481,6 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val isKeyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             val density = resources.displayMetrics.density
             val defaultPaddingH = (20 * density).toInt()
             val defaultPaddingBottom = (16 * density).toInt()
@@ -493,8 +492,21 @@ class MainActivity : AppCompatActivity() {
                 defaultPaddingBottom
             )
 
-            if (isKeyboardVisible) {
-                binding.bottomNavigation.visibility = View.GONE
+            // Solo considerar teclado virtual real si ocupa >100dp por encima de la barra del sistema
+            // (evita ocultar la barra de navegación con teclados físicos en emulador o eventos IME sin altura)
+            val imeBottomGap = (imeInsets.bottom - systemBars.bottom).coerceAtLeast(0)
+            val isRealSoftKeyboardVisible = imeBottomGap > (100 * density).toInt()
+            val shouldHideBottomNav = isRealSoftKeyboardVisible &&
+                binding.viewSettings.visibility == View.VISIBLE &&
+                binding.layoutBottomSaveSettingsBar.visibility == View.VISIBLE
+
+            if (isRealSoftKeyboardVisible) {
+                if (shouldHideBottomNav) {
+                    binding.bottomNavigation.visibility = View.GONE
+                } else {
+                    binding.bottomNavigation.visibility = View.VISIBLE
+                    binding.bottomNavigation.setPadding(0, 0, 0, 0)
+                }
                 view.setPadding(0, 0, 0, imeInsets.bottom)
             } else {
                 binding.bottomNavigation.visibility = View.VISIBLE
@@ -1209,6 +1221,7 @@ class MainActivity : AppCompatActivity() {
             binding.tvSettingsHeaderStatus.text = "Personaliza tus datos de cobro, bancos y alertas"
             binding.tvSettingsHeaderStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
         }
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     /**
@@ -1287,11 +1300,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun hideSoftKeyboard() {
+        val target = currentFocus ?: binding.root
+        target.clearFocus()
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        imm?.hideSoftInputFromWindow(target.windowToken, 0)
+        ViewCompat.requestApplyInsets(binding.root)
+    }
+
+    private fun attachSearchImeDismiss(editText: EditText) {
+        editText.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            ) {
+                hideSoftKeyboard()
+                true
+            } else {
+                false
+            }
+        }
+    }
+
     private fun setupNavigation() {
         binding.bottomNavigation.setOnItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.nav_cashier -> {
                     checkUnsavedSettingsBeforeNavigating {
+                        hideSoftKeyboard()
                         binding.viewCashier.visibility = View.VISIBLE
                         binding.viewLedger.visibility = View.GONE
                         binding.viewDebtors.visibility = View.GONE
@@ -1306,6 +1341,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 R.id.nav_ledger -> {
                     checkUnsavedSettingsBeforeNavigating {
+                        hideSoftKeyboard()
                         binding.viewCashier.visibility = View.GONE
                         binding.viewLedger.visibility = View.VISIBLE
                         binding.viewDebtors.visibility = View.GONE
@@ -1318,6 +1354,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 R.id.nav_debtors -> {
                     checkUnsavedSettingsBeforeNavigating {
+                        hideSoftKeyboard()
                         binding.viewCashier.visibility = View.GONE
                         binding.viewLedger.visibility = View.GONE
                         binding.viewDebtors.visibility = View.VISIBLE
@@ -1328,6 +1365,7 @@ class MainActivity : AppCompatActivity() {
                     binding.viewSettings.visibility != View.VISIBLE || !hasPendingSettingsChanges()
                 }
                 R.id.nav_settings -> {
+                    hideSoftKeyboard()
                     binding.viewCashier.visibility = View.GONE
                     binding.viewLedger.visibility = View.GONE
                     binding.viewDebtors.visibility = View.GONE
@@ -2406,6 +2444,7 @@ class MainActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+        attachSearchImeDismiss(binding.etLedgerSearch)
 
         binding.btnRescanNotifications.setOnClickListener {
             // 1. Siempre refrescar la tabla de Jornada y Libreta de inmediato
@@ -2479,6 +2518,7 @@ class MainActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+        attachSearchImeDismiss(binding.etDebtorSearch)
 
         binding.chipGroupDebtorsFilter.setOnCheckedStateChangeListener { _, checkedIds ->
             val checkedId = checkedIds.firstOrNull() ?: R.id.chipFilterAll
