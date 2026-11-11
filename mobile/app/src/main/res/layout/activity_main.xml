@@ -2991,7 +2991,7 @@
                         android:layout_marginTop="4dp"
                         android:layout_marginBottom="24dp"
                         android:gravity="center"
-                        android:text="Zeasy v1.4.6 • Ciem tech solutions C.A"
+                        android:text="Zeasy v1.4.8 • Ciem tech solutions C.A"
                         android:textColor="@color/text_muted"
                         android:textSize="13sp" />
 
