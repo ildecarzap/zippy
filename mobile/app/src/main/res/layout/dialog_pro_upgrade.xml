@@ -373,7 +373,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:hint="Código de activación PRO"
+                    android:hint="Código de activación (Ej. PRO-XXXX)"
                     app:hintEnabled="true"
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
 
@@ -381,7 +381,6 @@
                         android:id="@+id/etProActivationCode"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="Ej. PRO-XXXX-XXXX"
                         android:inputType="textCapCharacters"
                         android:singleLine="true"
                         android:textSize="14.5sp"
@@ -406,7 +405,8 @@
                     app:autoSizeTextType="uniform"
                     app:autoSizeMinTextSize="11sp"
                     app:autoSizeMaxTextSize="14.5sp"
-                    app:backgroundTint="@color/primary"
+                    android:backgroundTint="@color/brand_primary"
+                    app:backgroundTint="@color/brand_primary"
                     app:cornerRadius="12dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
