@@ -71,7 +71,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     // Google Play Billing
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.android.billingclient:billing:8.0.0")
 
     testImplementation(libs.junit)
 }

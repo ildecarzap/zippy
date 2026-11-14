@@ -90,9 +90,9 @@ class PlayBillingManager(private val context: Context) : PurchasesUpdatedListene
             .setProductList(productList)
             .build()
 
-        billingClient.queryProductDetailsAsync(params) { billingResult, productDetailsList ->
+        billingClient.queryProductDetailsAsync(params) { billingResult, result ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                val details = productDetailsList.firstOrNull { it.productId == SUBSCRIPTION_PRODUCT_ID }
+                val details = result.productDetailsList.firstOrNull { it.productId == SUBSCRIPTION_PRODUCT_ID }
                 if (details != null) {
                     productDetails = details
                     val offer = details.subscriptionOfferDetails?.firstOrNull()
