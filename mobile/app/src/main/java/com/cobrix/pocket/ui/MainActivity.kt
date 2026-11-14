@@ -5842,11 +5842,11 @@ class MainActivity : AppCompatActivity() {
             val currentPrice = billingManager.formattedPrice
             if (currentPrice != null) {
                 dialogBinding.tvProPlayBillingSubtitle.text =
-                    "Suscripción mensual oficial con Google Play Store por $currentPrice/mes. Cancela cuando quieras."
-                dialogBinding.btnProGooglePlay.text = "💳 Suscribirme por $currentPrice/mes"
+                    "Suscripción mensual con Google Play Store ($currentPrice/mes). Cancela cuando quieras."
+                dialogBinding.btnProGooglePlay.text = "💳 Suscribirme ($currentPrice/mes)"
             } else {
                 dialogBinding.tvProPlayBillingSubtitle.text =
-                    "Suscripción mensual oficial con Google Play Store en ${cProf.localCurrencyDisplay}. Cancela cuando quieras."
+                    "Suscripción mensual con Google Play Store en ${cProf.localCurrencyDisplay}. Cancela cuando quieras."
                 dialogBinding.btnProGooglePlay.text = "💳 Suscribirme con Google Play"
             }
 
@@ -5854,8 +5854,8 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (dialog.isShowing) {
                         dialogBinding.tvProPlayBillingSubtitle.text =
-                            "Suscripción mensual oficial con Google Play Store por $price/mes. Cancela cuando quieras."
-                        dialogBinding.btnProGooglePlay.text = "💳 Suscribirme por $price/mes"
+                            "Suscripción mensual con Google Play Store ($price/mes). Cancela cuando quieras."
+                        dialogBinding.btnProGooglePlay.text = "💳 Suscribirme ($price/mes)"
                     }
                 }
             }

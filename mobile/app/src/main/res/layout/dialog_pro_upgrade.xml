@@ -9,7 +9,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="22dp">
+        android:padding="16dp">
 
         <!-- Encabezado con Icono y Badge PRO -->
         <LinearLayout
@@ -103,8 +103,9 @@
                         android:textSize="18sp" />
 
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:layout_marginStart="10dp"
                         android:orientation="vertical">
 
@@ -146,8 +147,9 @@
                         android:textSize="18sp" />
 
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:layout_marginStart="10dp"
                         android:orientation="vertical">
 
@@ -189,8 +191,9 @@
                         android:textSize="18sp" />
 
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:layout_marginStart="10dp"
                         android:orientation="vertical">
 
@@ -232,8 +235,9 @@
                         android:textSize="18sp" />
 
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:layout_marginStart="10dp"
                         android:orientation="vertical">
 
@@ -282,17 +286,16 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="💳 Suscripción Oficial Google Play"
-                        android:textColor="@color/income_green"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <View
                         android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1" />
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="6dp"
+                        android:text="💳 Suscripción Google Play"
+                        android:textColor="@color/income_green"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -300,11 +303,12 @@
                         android:background="@drawable/bg_badge_rounded"
                         android:backgroundTint="@color/income_green"
                         android:paddingHorizontal="8dp"
-                        android:paddingVertical="2dp"
+                        android:paddingVertical="3dp"
                         android:text="Recomendado"
                         android:textColor="@color/white"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:singleLine="true" />
                 </LinearLayout>
 
                 <TextView
@@ -314,19 +318,27 @@
                     android:layout_marginTop="6dp"
                     android:text="Cobro en tu moneda local con Google Play Store. Cancela cuando quieras."
                     android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
+                    android:textSize="12.5sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnProGooglePlay"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="50dp"
                     android:layout_marginTop="12dp"
                     android:backgroundTint="@color/income_green"
                     android:text="💳 Suscribirme con Google Play"
                     android:textAllCaps="false"
                     android:textColor="@color/white"
-                    android:textSize="15.5sp"
+                    android:textSize="14.5sp"
                     android:textStyle="bold"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    app:autoSizeTextType="uniform"
+                    app:autoSizeMinTextSize="11sp"
+                    app:autoSizeMaxTextSize="15sp"
                     app:cornerRadius="12dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -355,35 +367,45 @@
                     android:text="🔑 Canjear código de licencia"
                     android:textColor="@color/text_primary"
                     android:textStyle="bold"
-                    android:textSize="14sp" />
+                    android:textSize="13.5sp" />
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:hint="Ingresa tu código de licencia asignado"
+                    android:hint="Código de activación PRO"
+                    app:hintEnabled="true"
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etProActivationCode"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:hint="Ej. PRO-XXXX-XXXX"
                         android:inputType="textCapCharacters"
                         android:singleLine="true"
-                        android:textSize="16sp"
+                        android:textSize="14.5sp"
                         android:textStyle="bold" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnProRedeemCode"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_marginTop="10dp"
                     android:text="🔑 Validar Código de Licencia"
                     android:textAllCaps="false"
                     android:textColor="@color/white"
                     android:textStyle="bold"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    app:autoSizeTextType="uniform"
+                    app:autoSizeMinTextSize="11sp"
+                    app:autoSizeMaxTextSize="14.5sp"
                     app:backgroundTint="@color/primary"
                     app:cornerRadius="12dp" />
             </LinearLayout>
@@ -393,13 +415,21 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnProTrial"
             android:layout_width="match_parent"
-            android:layout_height="54dp"
+            android:layout_height="wrap_content"
+            android:minHeight="50dp"
             android:layout_marginTop="12dp"
             android:text="✨ Activar 7 Días de Prueba Gratis"
             android:textAllCaps="false"
             android:textColor="@color/white"
             android:textStyle="bold"
-            android:textSize="15.5sp"
+            android:textSize="14.5sp"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="8dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            app:autoSizeTextType="uniform"
+            app:autoSizeMinTextSize="11sp"
+            app:autoSizeMaxTextSize="15sp"
             app:backgroundTint="@color/accent_green"
             app:cornerRadius="12dp" />
 
@@ -412,7 +442,7 @@
             android:text="Soporte comercial y atención al cliente corporativo"
             android:textColor="@color/text_secondary"
             android:textStyle="bold"
-            android:textSize="13sp" />
+            android:textSize="12.5sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -423,17 +453,22 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnProWhatsapp"
                 android:layout_width="0dp"
-                android:layout_height="50dp"
+                android:layout_height="wrap_content"
+                android:minHeight="46dp"
                 android:layout_weight="1"
-                android:layout_marginEnd="5dp"
+                android:layout_marginEnd="4dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:paddingHorizontal="6dp"
+                android:paddingVertical="6dp"
                 android:text="💬 WhatsApp"
                 android:textAllCaps="false"
                 android:textColor="@color/white"
                 android:textStyle="bold"
-                android:textSize="13.5sp"
+                android:textSize="13sp"
+                app:autoSizeTextType="uniform"
+                app:autoSizeMinTextSize="10sp"
+                app:autoSizeMaxTextSize="13sp"
                 app:backgroundTint="@color/accent_blue"
                 app:cornerRadius="12dp" />
 
@@ -441,17 +476,22 @@
                 android:id="@+id/btnProEmail"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="50dp"
+                android:layout_height="wrap_content"
+                android:minHeight="46dp"
                 android:layout_weight="1"
-                android:layout_marginStart="5dp"
+                android:layout_marginStart="4dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:paddingHorizontal="6dp"
-                android:text="✉️ Correo Soporte"
+                android:paddingVertical="6dp"
+                android:text="✉️ Correo"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
                 android:textStyle="bold"
-                android:textSize="13.5sp"
+                android:textSize="13sp"
+                app:autoSizeTextType="uniform"
+                app:autoSizeMinTextSize="10sp"
+                app:autoSizeMaxTextSize="13sp"
                 app:strokeColor="@color/border_subtle"
                 app:cornerRadius="12dp" />
         </LinearLayout>
