@@ -31,3 +31,7 @@
 -dontwarn kotlinx.coroutines.**
 -dontwarn sun.misc.Unsafe
 
+# Google Play Billing Client
+-keep class com.android.billingclient.** { *; }
+-dontwarn com.android.billingclient.**
+

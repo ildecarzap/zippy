@@ -62,6 +62,7 @@ import com.cobrix.pocket.utils.BiometricHelper
 import com.cobrix.pocket.utils.LicenseManager
 import com.cobrix.pocket.utils.LicenseRepository
 import com.cobrix.pocket.utils.PreferencesHelper
+import com.cobrix.pocket.utils.PlayBillingManager
 import com.cobrix.pocket.utils.QrValidator
 import com.cobrix.pocket.utils.ReceiptHelper
 import com.cobrix.pocket.utils.ReportHelper
@@ -605,6 +606,20 @@ class MainActivity : AppCompatActivity() {
         // Sincronización reactiva inmediata al volver a la app (detecta pago de CobrixPay o activación de soporte)
         syncLicenseStatus(showToastIfNoChange = false)
         startMirrorLoop()
+
+        if (LicenseRepository.shouldShowPlayBillingOption(this)) {
+            val billing = PlayBillingManager.getInstance(this)
+            billing.startConnection {
+                billing.queryActivePurchases { hasActiveSubs ->
+                    if (hasActiveSubs) {
+                        runOnUiThread {
+                            updateLicenseBadge()
+                            updateShiftUI()
+                        }
+                    }
+                }
+            }
+        }
 
         // Sincronización periódica automática de Tasa BCV Oficial
         autoSyncBcvRateDaily()
@@ -5816,30 +5831,59 @@ class MainActivity : AppCompatActivity() {
 
         dialogBinding.tvProReasonSubtitle.text = "Habilita $featureName con tu licencia Zeasy PRO ⚡"
 
-        // Oculto temporalmente mientras se verifica el micro-depósito y se aprueba zeasy_pro_monthly en Play Console
-        val enablePlayBillingUi = false
-        val supportsPlayBilling = enablePlayBillingUi && LicenseRepository.shouldShowPlayBillingOption(this)
+        // Facturación oficial de Google Play Store para Colombia y Argentina (Venezuela usa activación manual/código)
+        val supportsPlayBilling = LicenseRepository.shouldShowPlayBillingOption(this)
         if (supportsPlayBilling) {
             dialogBinding.cardProGooglePlay.visibility = View.VISIBLE
             val cProf = PreferencesHelper.getCountryProfile(this)
-            dialogBinding.tvProPlayBillingSubtitle.text =
-                "Suscripción mensual oficial con Google Play Store en ${cProf.localCurrencyDisplay}. Cancela cuando quieras."
+            val billingManager = PlayBillingManager.getInstance(this)
+            billingManager.startConnection()
+
+            val currentPrice = billingManager.formattedPrice
+            if (currentPrice != null) {
+                dialogBinding.tvProPlayBillingSubtitle.text =
+                    "Suscripción mensual oficial con Google Play Store por $currentPrice/mes. Cancela cuando quieras."
+                dialogBinding.btnProGooglePlay.text = "💳 Suscribirme por $currentPrice/mes"
+            } else {
+                dialogBinding.tvProPlayBillingSubtitle.text =
+                    "Suscripción mensual oficial con Google Play Store en ${cProf.localCurrencyDisplay}. Cancela cuando quieras."
+                dialogBinding.btnProGooglePlay.text = "💳 Suscribirme con Google Play"
+            }
+
+            billingManager.onPriceLoaded = { price ->
+                runOnUiThread {
+                    if (dialog.isShowing) {
+                        dialogBinding.tvProPlayBillingSubtitle.text =
+                            "Suscripción mensual oficial con Google Play Store por $price/mes. Cancela cuando quieras."
+                        dialogBinding.btnProGooglePlay.text = "💳 Suscribirme por $price/mes"
+                    }
+                }
+            }
 
             dialogBinding.btnProGooglePlay.setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                AlertDialog.Builder(this)
-                    .setTitle("💳 Suscripción Google Play Store")
-                    .setMessage(
-                        "Estás en la versión de Prueba Cerrada de Zeasy para ${cProf.displayName}.\n\n" +
-                        "La pasarela de facturación automática de Google Play está en proceso de activación final.\n\n" +
-                        "Durante esta fase de prueba puedes activar tus 7 días de prueba gratis o solicitar un código de activación a nuestro equipo de Atención al Cliente."
-                    )
-                    .setPositiveButton("💬 Contactar Soporte") { _, _ ->
+                billingManager.onPurchaseSuccess = {
+                    runOnUiThread {
                         dialog.dismiss()
-                        openSupportWhatsAppForPro(featureName)
+                        loadSettings()
+                        loadTodayLedger()
+                        loadDebtors()
+                        updateLicenseBadge()
+                        updateBinanceSettingsCard()
+                        renderCashierBankCards()
+                        showProActivatedCelebrationDialog(35)
                     }
-                    .setNegativeButton("Entendido", null)
-                    .show()
+                }
+                billingManager.onPurchaseFailed = { msg ->
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                billingManager.launchSubscriptionFlow(this) { errorMsg ->
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, errorMsg, Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         } else {
             dialogBinding.cardProGooglePlay.visibility = View.GONE

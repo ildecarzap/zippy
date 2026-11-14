@@ -139,6 +139,12 @@ object ZeasySyncManager {
                     return@withContext countryChangedByServer
                 }
 
+                // Si tiene una suscripción oficial activa de Google Play Store, preservarla sin degradar por backend
+                if (PlanCapabilityManager.isGooglePlaySubscription(context) && PlanCapabilityManager.isPro(context)) {
+                    Log.i(TAG, "⭐ Suscripción Google Play Store activa localmente: conservando estado PRO.")
+                    return@withContext countryChangedByServer
+                }
+
                 val isPro = json.optBoolean("is_pro", false)
                 val remainingDays = json.optInt("remaining_days", 0)
                 val proExpiresAt = json.optString("pro_expires_at", "")

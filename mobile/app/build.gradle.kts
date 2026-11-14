@@ -11,8 +11,8 @@ android {
         applicationId = "com.ciemtech.zeasy"
         minSdk = 24
         targetSdk = 36
-        versionCode = 22
-        versionName = "1.4.8"
+        versionCode = 23
+        versionName = "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -69,6 +69,9 @@ dependencies {
 
     // ZXing Core (Decodificación offline de payloads QR)
     implementation("com.google.zxing:core:3.5.3")
+
+    // Google Play Billing
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
 
     testImplementation(libs.junit)
 }

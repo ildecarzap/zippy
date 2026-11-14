@@ -225,6 +225,26 @@ object PlanCapabilityManager {
     }
 
     /**
+     * Registra y activa la suscripción oficial de Google Play Store (para Colombia y Argentina).
+     */
+    fun setGooglePlaySubscription(context: Context, purchaseToken: String, orderId: String? = null) {
+        val thirtyFiveDaysMs = 35L * 24 * 60 * 60 * 1000L
+        val expiryTimestamp = System.currentTimeMillis() + thirtyFiveDaysMs
+        getPrefs(context).edit()
+            .putLong(KEY_PRO_EXPIRATION, expiryTimestamp)
+            .putString(KEY_LICENSE_KEY, "GOOGLE_PLAY:$purchaseToken")
+            .putString("play_billing_purchase_token", purchaseToken)
+            .putString("play_billing_order_id", orderId ?: "")
+            .putBoolean("had_paid_pro", true)
+            .apply()
+    }
+
+    fun isGooglePlaySubscription(context: Context): Boolean {
+        val key = getPrefs(context).getString(KEY_LICENSE_KEY, "") ?: ""
+        return key.startsWith("GOOGLE_PLAY:")
+    }
+
+    /**
      * Indica si el usuario alguna vez tuvo una suscripción PRO paga activa.
      */
     fun hasHadPaidPro(context: Context): Boolean {
