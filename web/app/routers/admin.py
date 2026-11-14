@@ -148,9 +148,9 @@ async def admin_dashboard(
         if v[0] and v[0].strip()
     ]
     all_known_versions = set(raw_versions)
-    all_known_versions.add("1.5.0")  # Versión oficial más reciente de Zeasy
+    all_known_versions.add("1.5.1")  # Versión oficial más reciente de Zeasy
     unique_versions = sorted(all_known_versions, key=parse_version_tuple, reverse=True)
-    latest_version = unique_versions[0] if unique_versions else "1.5.0"
+    latest_version = unique_versions[0] if unique_versions else "1.5.1"
 
     # Estadísticas globales de versiones
     latest_version_count = db.query(DeviceLicense).filter(
@@ -508,8 +508,8 @@ async def get_license_details(
         "is_active": device.is_active,
         "remaining_days": device.remaining_days,
         "app_version": device.app_version or "1.0.0",
-        "latest_version": "1.5.0",
-        "is_latest_version": (device.app_version == "1.5.0"),
+        "latest_version": "1.5.1",
+        "is_latest_version": (device.app_version == "1.5.1"),
         "activation_code": getattr(device, "activation_code", "") or "",
         "created_at": device.created_at.strftime("%d/%m/%Y %H:%M") if device.created_at else "",
         "last_sync_at": device.last_sync_at.strftime("%d/%m/%Y %H:%M") if device.last_sync_at else "Nunca",
