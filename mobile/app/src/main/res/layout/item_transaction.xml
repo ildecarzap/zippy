@@ -3,24 +3,25 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
-    app:cardCornerRadius="18dp"
-    app:cardElevation="2dp"
-    app:strokeWidth="0dp"
+    android:layout_marginBottom="8dp"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="1dp"
+    app:strokeWidth="1dp"
+    app:strokeColor="@color/border_subtle"
     app:cardBackgroundColor="@color/surface">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:padding="14dp"
+        android:padding="12dp"
         android:gravity="center_vertical">
 
         <ImageView
             android:id="@+id/ivTxIcon"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
-            android:padding="10dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:padding="9dp"
             android:background="@drawable/ic_cashier"
             android:backgroundTint="@color/accent_green_bg"
             app:tint="@color/accent_green" />
@@ -29,37 +30,49 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/tvTxTitle"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Pago Móvil Banesco"
                 android:textStyle="bold"
+                android:fontFamily="@font/sora"
                 android:textColor="@color/text_primary"
-                android:textSize="16.5sp" />
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:textSize="14.5sp" />
 
             <TextView
                 android:id="@+id/tvTxSubtitle"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="14:35 hrs • Ref: 4892"
-                android:textColor="@color/text_secondary"
-                android:textStyle="bold"
-                android:textSize="13.5sp" />
+                android:textColor="@color/text_muted"
+                android:fontFamily="@font/outfit"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tvTxAmount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:gravity="end"
             android:text="+ Bs. 250,00"
             android:textStyle="bold"
+            android:fontFamily="@font/sora"
             android:textColor="@color/accent_green"
-            android:textSize="18.5sp" />
+            android:singleLine="true"
+            android:textSize="16sp"
+            app:autoSizeTextType="uniform"
+            app:autoSizeMinTextSize="12sp"
+            app:autoSizeMaxTextSize="17sp" />
 
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>
