@@ -140,7 +140,7 @@ class PocketNotificationListenerService : NotificationListenerService() {
         super.onCreate()
         instance = this
         dbHelper = PocketDatabaseHelper.getInstance(this)
-        soundHelper = SoundHelper(this)
+        soundHelper = SoundHelper.getInstance(this)
         createNotificationChannel()
         applyForegroundState()
         Log.i(TAG, "Servicio de escucha Zeasy iniciado.")
@@ -200,7 +200,6 @@ class PocketNotificationListenerService : NotificationListenerService() {
         }
         serviceScope.cancel()
         releaseWakeLock()
-        soundHelper?.shutdown()
         super.onDestroy()
     }
 

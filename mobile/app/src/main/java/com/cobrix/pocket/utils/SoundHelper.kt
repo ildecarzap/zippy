@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -15,12 +16,37 @@ import com.cobrix.pocket.R
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 
-class SoundHelper(private val context: Context) : TextToSpeech.OnInitListener {
+/**
+ * Gestor unificado de alertas sonoras, vibración háptica y Text-To-Speech (Soundbox).
+ * Diseñado como Singleton para que el Servicio en segundo plano y la Interfaz compartan
+ * el mismo motor TTS pre-calentado, evitando colisiones de binders y demoras.
+ */
+class SoundHelper private constructor(private val context: Context) : TextToSpeech.OnInitListener {
+
+    private data class QueuedVoicePhrase(
+        val phrase: String,
+        val timestampMs: Long = System.currentTimeMillis()
+    )
 
     private var tts: TextToSpeech? = null
     @Volatile
     private var isTtsInitialized = false
-    private val pendingPhrasesQueue = ConcurrentLinkedQueue<String>()
+    private val pendingPhrasesQueue = ConcurrentLinkedQueue<QueuedVoicePhrase>()
+    private var ttsWakeLock: PowerManager.WakeLock? = null
+
+    companion object {
+        private const val TAG = "SoundHelper"
+        private const val MAX_FRESH_VOICE_AGE_MS = 45_000L // 45 segundos máximo para anunciar voz encolada
+
+        @Volatile
+        private var instance: SoundHelper? = null
+
+        fun getInstance(context: Context): SoundHelper {
+            return instance ?: synchronized(this) {
+                instance ?: SoundHelper(context.applicationContext).also { instance = it }
+            }
+        }
+    }
 
     init {
         initTtsEngine()
@@ -30,15 +56,17 @@ class SoundHelper(private val context: Context) : TextToSpeech.OnInitListener {
         try {
             tts = TextToSpeech(context.applicationContext, this)
         } catch (e: Exception) {
-            Log.e("SoundHelper", "Error inicializando TextToSpeech", e)
+            Log.e(TAG, "Error inicializando TextToSpeech", e)
         }
     }
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             try {
+                // USAGE_ASSISTANCE_SONIFICATION asegura que la voz suene como alerta del sistema/soundbox
+                // incluso con pantalla apagada o en segundo plano
                 val audioAttrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
                 tts?.setAudioAttributes(audioAttrs)
@@ -51,27 +79,59 @@ class SoundHelper(private val context: Context) : TextToSpeech.OnInitListener {
                 tts?.setLanguage(Locale("es", "ES"))
             }
             isTtsInitialized = true
+            Log.i(TAG, "✅ Motor TextToSpeech inicializado con éxito.")
 
-            // Si llegaron pagos mientras el motor de voz despertaba en segundo plano, anunciarlos ahora
+            // Si llegó un pago justo mientras el motor TTS despertaba, anunciarlo de inmediato
             flushPendingPhrases()
         } else {
-            Log.e("SoundHelper", "Fallo al inicializar TTS: status $status")
+            Log.e(TAG, "Fallo al inicializar TTS: status $status")
+        }
+    }
+
+    private fun acquireWakeLock(durationMs: Long = 6_000L) {
+        try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            if (ttsWakeLock == null) {
+                ttsWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Zeasy:TtsSpeechWakeLock")
+            }
+            ttsWakeLock?.acquire(durationMs)
+        } catch (e: Exception) {
+            Log.w(TAG, "Aviso al adquirir WakeLock de voz: ${e.message}")
         }
     }
 
     private fun flushPendingPhrases() {
         if (!isTtsInitialized || tts == null) return
-        var first = true
+        val now = System.currentTimeMillis()
+
+        // Filtrar y descartar cobros viejos (>45s) para NUNCA "cantar todos los encolados" al abrir la app
+        val freshPhrases = mutableListOf<String>()
         while (pendingPhrasesQueue.isNotEmpty()) {
-            val phrase = pendingPhrasesQueue.poll() ?: break
-            try {
-                val queueMode = if (first) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                first = false
-                tts?.speak(phrase, queueMode, null, "PAYMENT_ANNOUNCE_${System.currentTimeMillis()}")
-            } catch (e: Exception) {
-                Log.e("SoundHelper", "Error vaciando cola TTS", e)
+            val item = pendingPhrasesQueue.poll() ?: break
+            if ((now - item.timestampMs) <= MAX_FRESH_VOICE_AGE_MS) {
+                freshPhrases.add(item.phrase)
+            } else {
+                Log.d(TAG, "Descartada frase TTS antigua acumulada: ${item.phrase}")
             }
         }
+
+        if (freshPhrases.isEmpty()) return
+
+        // Si se acumularon múltiples pagos frescos en ráfaga, solo cantar el último para no aturdir al comercio
+        val phraseToAnnounce = freshPhrases.last()
+        try {
+            acquireWakeLock()
+            tts?.speak(phraseToAnnounce, TextToSpeech.QUEUE_FLUSH, null, "PAYMENT_ANNOUNCE_${System.currentTimeMillis()}")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error vaciando frase TTS", e)
+        }
+    }
+
+    /**
+     * Limpia la cola de frases en espera para evitar repeticiones
+     */
+    fun clearPendingQueue() {
+        pendingPhrasesQueue.clear()
     }
 
     /**
@@ -102,33 +162,22 @@ class SoundHelper(private val context: Context) : TextToSpeech.OnInitListener {
                 context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
 
-            if (vibrator == null || !vibrator.hasVibrator()) return
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val effect = if (vibrator.hasAmplitudeControl()) {
-                    VibrationEffect.createWaveform(timings, amplitudes, -1)
+            if (vibrator?.hasVibrator() == true) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
                 } else {
-                    VibrationEffect.createWaveform(timings, -1)
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(timings, -1)
                 }
-                val audioAttrs = AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .build()
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(effect, audioAttrs)
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(timings, -1)
             }
         } catch (e: Exception) {
-            Log.e("SoundHelper", "Error ejecutando vibración distintiva de pago", e)
+            Log.e(TAG, "Error ejecutando vibración distintiva de pago", e)
         }
     }
 
     /**
-     * Reproduce el sonido auténtico de caja registradora ("Ka-ching").
-     * En modo Vibrar, ejecuta únicamente el patrón de vibración distintivo sin emitir audio.
-     * En modo Silencio Total (No Molestar), no emite sonido ni vibración.
+     * Reproduce el sonido de caja registradora 'Ka-ching' de alta fidelidad,
+     * o cae elegantemente al timbre de notificación nativo si falla el MediaPlayer.
      */
     fun playCashRegisterSound() {
         val ringerMode = getRingerMode()
@@ -142,33 +191,40 @@ class SoundHelper(private val context: Context) : TextToSpeech.OnInitListener {
         try {
             val mediaPlayer = MediaPlayer.create(context, R.raw.cash_register)
             if (mediaPlayer != null) {
+                val audioAttrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                mediaPlayer.setAudioAttributes(audioAttrs)
                 mediaPlayer.setOnCompletionListener { mp ->
+                    mp.reset()
                     mp.release()
                 }
                 mediaPlayer.start()
             } else {
-                playFallbackChime()
+                playFallbackNotificationSound()
             }
         } catch (e: Exception) {
-            Log.e("SoundHelper", "Error reproduciendo sonido de caja", e)
-            playFallbackChime()
+            Log.e(TAG, "Error reproduciendo sonido de caja", e)
+            playFallbackNotificationSound()
         }
     }
 
     /**
-     * Alias de retrocompatibilidad para sonido de caja.
+     * Fallback con el sonido predeterminado de notificación de Android.
      */
-    fun playChime() {
-        playCashRegisterSound()
-    }
-
-    private fun playFallbackChime() {
+    private fun playFallbackNotificationSound() {
         try {
             val notificationUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             val ringtone = RingtoneManager.getRingtone(context, notificationUri)
-            ringtone?.play()
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            ringtone.audioAttributes = audioAttrs
+            ringtone.play()
         } catch (e: Exception) {
-            Log.e("SoundHelper", "Error reproduciendo chime fallback", e)
+            Log.e(TAG, "Error reproduciendo chime fallback", e)
         }
     }
 
@@ -182,7 +238,7 @@ class SoundHelper(private val context: Context) : TextToSpeech.OnInitListener {
 
         vibrateDistinctPaymentPattern()
         if (!isTtsInitialized || tts == null) {
-            pendingPhrasesQueue.offer(phrase)
+            pendingPhrasesQueue.offer(QueuedVoicePhrase(phrase))
             if (tts == null) {
                 initTtsEngine()
             }
@@ -190,15 +246,16 @@ class SoundHelper(private val context: Context) : TextToSpeech.OnInitListener {
         }
 
         try {
+            acquireWakeLock()
             val res = tts?.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             if (res == TextToSpeech.ERROR) {
                 // Si el servicio TTS del sistema se desconectó en segundo plano, reconectar y encolar
                 isTtsInitialized = false
-                pendingPhrasesQueue.offer(phrase)
+                pendingPhrasesQueue.offer(QueuedVoicePhrase(phrase))
                 initTtsEngine()
             }
         } catch (e: Exception) {
-            Log.e("SoundHelper", "Error anunciando voz", e)
+            Log.e(TAG, "Error anunciando voz", e)
         }
     }
 
@@ -254,8 +311,12 @@ class SoundHelper(private val context: Context) : TextToSpeech.OnInitListener {
 
     fun shutdown() {
         pendingPhrasesQueue.clear()
+        try {
+            if (ttsWakeLock?.isHeld == true) {
+                ttsWakeLock?.release()
+            }
+        } catch (_: Exception) {}
         tts?.stop()
         tts?.shutdown()
     }
 }
-

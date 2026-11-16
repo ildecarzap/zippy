@@ -1033,115 +1033,125 @@
             </ScrollView>
 
             <!-- PANTALLA: LIBRETA DE CLIENTES / FIADOS Y SALDOS A FAVOR -->
-            <LinearLayout
+            <androidx.coordinatorlayout.widget.CoordinatorLayout
                 android:id="@+id/viewDebtors"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="vertical"
                 android:background="@color/background"
                 android:visibility="gone">
 
-                <!-- ENCABEZADO SUPERIOR FIJO RESUMEN DE LIBRETA (Diseño Limpio y Alto Contraste) -->
-                <LinearLayout
+                <com.google.android.material.appbar.AppBarLayout
+                    android:id="@+id/appBarDebtors"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp"
-                    android:background="@color/surface">
+                    android:background="@color/surface"
+                    app:elevation="0dp">
 
+                    <!-- SECCIÓN COLAPSABLE: Título y Tarjeta Resumen de Cartera -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="📒 Libreta de Clientes"
-                            android:textStyle="bold"
-                            android:fontFamily="@font/sora"
-                            android:textColor="@color/text_primary"
-                            android:textSize="20sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnAddNewDebtor"
-                            android:layout_width="wrap_content"
-                            android:layout_height="38dp"
-                            android:text="+ Anotar"
-                            android:textSize="12.5sp"
-                            android:textStyle="bold"
-                            android:fontFamily="@font/outfit"
-                            app:cornerRadius="12dp"
-                            android:backgroundTint="@color/brand_primary"
-                            android:textColor="@color/white"
-                            app:elevation="0dp"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp" />
-                    </LinearLayout>
-
-                    <!-- Hero Card: Libreta de Clientes (Estilo Unificado con Jornada) -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        app:cardCornerRadius="24dp"
-                        app:cardElevation="4dp"
-                        app:strokeWidth="0dp"
-                        app:cardBackgroundColor="@android:color/transparent">
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="4dp"
+                        app:layout_scrollFlags="scroll|enterAlwaysCollapsed">
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:background="@drawable/bg_card_hero_jornada"
-                            android:padding="20dp">
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="📒 Libreta de Clientes"
+                                android:textStyle="bold"
+                                android:fontFamily="@font/sora"
+                                android:textColor="@color/text_primary"
+                                android:textSize="18sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnAddNewDebtor"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:text="+ Anotar"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:fontFamily="@font/outfit"
+                                app:cornerRadius="12dp"
+                                android:backgroundTint="@color/brand_primary"
+                                android:textColor="@color/white"
+                                app:elevation="0dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp" />
+                        </LinearLayout>
+
+                        <!-- Hero Card: Libreta de Clientes (Compacto, elegante y de bajo perfil vertical) -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            app:cardCornerRadius="18dp"
+                            app:cardElevation="3dp"
+                            app:strokeWidth="0dp"
+                            app:cardBackgroundColor="@android:color/transparent">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical">
-
-                                <!-- Gráfico Circular de Cartera Libreta -->
-                                <com.cobrix.pocket.ui.components.DonutProgressView
-                                    android:id="@+id/donutDebtorsProgress"
-                                    android:layout_width="92dp"
-                                    android:layout_height="92dp"
-                                    android:layout_marginEnd="16dp" />
+                                android:orientation="vertical"
+                                android:background="@drawable/bg_card_hero_jornada"
+                                android:padding="12dp">
 
                                 <LinearLayout
-                                    android:layout_width="0dp"
+                                    android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical">
 
-                                    <!-- Fiados Por Cobrar -->
+                                    <!-- Gráfico Circular Compacto -->
+                                    <com.cobrix.pocket.ui.components.DonutProgressView
+                                        android:id="@+id/donutDebtorsProgress"
+                                        android:layout_width="64dp"
+                                        android:layout_height="64dp"
+                                        android:layout_marginEnd="12dp" />
+
                                     <LinearLayout
-                                        android:layout_width="match_parent"
+                                        android:layout_width="0dp"
                                         android:layout_height="wrap_content"
+                                        android:layout_weight="1"
                                         android:orientation="vertical">
 
-                                        <TextView
-                                            android:layout_width="wrap_content"
+                                        <!-- Fiados Por Cobrar -->
+                                        <LinearLayout
+                                            android:layout_width="match_parent"
                                             android:layout_height="wrap_content"
-                                            android:text="Total Fiado (Por Cobrar)"
-                                            android:textColor="#FEE2E2"
-                                            android:fontFamily="@font/outfit"
-                                            android:textStyle="bold"
-                                            android:textSize="12sp" />
+                                            android:orientation="horizontal"
+                                            android:gravity="center_vertical">
 
-                                        <TextView
-                                            android:id="@+id/tvDebtorsTotalStreetUsd"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="$ 0.00"
-                                            android:textStyle="bold"
-                                            android:fontFamily="@font/sora"
-                                            android:textColor="@color/white"
-                                            android:textSize="22sp"
-                                            android:layout_marginTop="2dp" />
+                                            <TextView
+                                                android:layout_width="0dp"
+                                                android:layout_height="wrap_content"
+                                                android:layout_weight="1"
+                                                android:text="Fiado (Por Cobrar)"
+                                                android:textColor="#FEE2E2"
+                                                android:fontFamily="@font/outfit"
+                                                android:textStyle="bold"
+                                                android:textSize="11.5sp" />
+
+                                            <TextView
+                                                android:id="@+id/tvDebtorsTotalStreetUsd"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="$ 0.00"
+                                                android:textStyle="bold"
+                                                android:fontFamily="@font/sora"
+                                                android:textColor="@color/white"
+                                                android:textSize="16sp" />
+                                        </LinearLayout>
 
                                         <TextView
                                             android:id="@+id/tvDebtorsTotalStreetVes"
@@ -1150,40 +1160,41 @@
                                             android:text="≈ Bs. 0,00"
                                             android:textColor="#E0F2FE"
                                             android:fontFamily="@font/outfit"
-                                            android:textSize="12sp" />
-                                    </LinearLayout>
+                                            android:textSize="11sp" />
 
-                                    <View
-                                        android:layout_width="match_parent"
-                                        android:layout_height="1dp"
-                                        android:background="#33FFFFFF"
-                                        android:layout_marginVertical="8dp" />
+                                        <View
+                                            android:layout_width="match_parent"
+                                            android:layout_height="1dp"
+                                            android:background="#26FFFFFF"
+                                            android:layout_marginVertical="4dp" />
 
-                                    <!-- Saldos a Favor / Cobrado -->
-                                    <LinearLayout
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:orientation="vertical">
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
+                                        <!-- Saldos a Favor / Cobrado -->
+                                        <LinearLayout
+                                            android:layout_width="match_parent"
                                             android:layout_height="wrap_content"
-                                            android:text="Saldos a Favor / Cobrado"
-                                            android:textColor="#D1FAE5"
-                                            android:fontFamily="@font/outfit"
-                                            android:textStyle="bold"
-                                            android:textSize="12sp" />
+                                            android:orientation="horizontal"
+                                            android:gravity="center_vertical">
 
-                                        <TextView
-                                            android:id="@+id/tvDebtorsTotalCreditUsd"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="$ 0.00"
-                                            android:textStyle="bold"
-                                            android:fontFamily="@font/sora"
-                                            android:textColor="@color/white"
-                                            android:textSize="22sp"
-                                            android:layout_marginTop="2dp" />
+                                            <TextView
+                                                android:layout_width="0dp"
+                                                android:layout_height="wrap_content"
+                                                android:layout_weight="1"
+                                                android:text="Saldos a Favor"
+                                                android:textColor="#D1FAE5"
+                                                android:fontFamily="@font/outfit"
+                                                android:textStyle="bold"
+                                                android:textSize="11.5sp" />
+
+                                            <TextView
+                                                android:id="@+id/tvDebtorsTotalCreditUsd"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="$ 0.00"
+                                                android:textStyle="bold"
+                                                android:fontFamily="@font/sora"
+                                                android:textColor="@color/white"
+                                                android:textSize="16sp" />
+                                        </LinearLayout>
 
                                         <TextView
                                             android:id="@+id/tvDebtorsTotalCreditVes"
@@ -1192,97 +1203,107 @@
                                             android:text="≈ Bs. 0,00"
                                             android:textColor="#E0F2FE"
                                             android:fontFamily="@font/outfit"
-                                            android:textSize="12sp" />
+                                            android:textSize="11sp" />
                                     </LinearLayout>
                                 </LinearLayout>
                             </LinearLayout>
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
+                        </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
 
-                    <!-- Barra de Búsqueda de Clientes -->
-                    <com.google.android.material.textfield.TextInputLayout
+                    <!-- SECCIÓN FIJA / PINNED: Buscador y Filtros (Siempre accesibles al hacer scroll) -->
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:hint="🔍 Buscar por nombre o teléfono"
-                        app:boxCornerRadiusTopStart="10dp"
-                        app:boxCornerRadiusTopEnd="10dp"
-                        app:boxCornerRadiusBottomStart="10dp"
-                        app:boxCornerRadiusBottomEnd="10dp"
-                        app:boxStrokeWidth="1dp"
-                        app:boxStrokeColor="@color/brand_primary"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense">
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingBottom="8dp"
+                        android:background="@color/surface">
 
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/etDebtorSearch"
+                        <!-- Barra de Búsqueda de Clientes -->
+                        <com.google.android.material.textfield.TextInputLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="textPersonName"
-                            android:textSize="13.5sp"
-                            android:fontFamily="@font/outfit"
-                            android:textColor="@color/text_primary"
-                            android:textColorHint="@color/text_muted"
-                            android:paddingVertical="10dp" />
-                    </com.google.android.material.textfield.TextInputLayout>
+                            android:layout_marginTop="6dp"
+                            android:hint="🔍 Buscar por nombre o teléfono"
+                            app:boxCornerRadiusTopStart="12dp"
+                            app:boxCornerRadiusTopEnd="12dp"
+                            app:boxCornerRadiusBottomStart="12dp"
+                            app:boxCornerRadiusBottomEnd="12dp"
+                            app:boxStrokeWidth="1dp"
+                            app:boxStrokeColor="@color/brand_primary"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense">
 
-                    <!-- Filtros Rápidos (Chips) -->
-                    <HorizontalScrollView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:scrollbars="none">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etDebtorSearch"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="textPersonName"
+                                android:textSize="13sp"
+                                android:fontFamily="@font/outfit"
+                                android:textColor="@color/text_primary"
+                                android:textColorHint="@color/text_muted"
+                                android:paddingVertical="8dp" />
+                        </com.google.android.material.textfield.TextInputLayout>
 
-                        <com.google.android.material.chip.ChipGroup
-                            android:id="@+id/chipGroupDebtorsFilter"
-                            android:layout_width="wrap_content"
+                        <!-- Filtros Rápidos (Chips) -->
+                        <HorizontalScrollView
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            app:singleSelection="true">
+                            android:layout_marginTop="6dp"
+                            android:scrollbars="none">
 
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipFilterAll"
+                            <com.google.android.material.chip.ChipGroup
+                                android:id="@+id/chipGroupDebtorsFilter"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Todos"
-                                android:checked="true"
-                                style="@style/Widget.Material3.Chip.Filter" />
+                                app:singleSelection="true">
 
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipFilterDebt"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="🔴 Solo Deudores"
-                                style="@style/Widget.Material3.Chip.Filter" />
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/chipFilterAll"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Todos"
+                                    android:checked="true"
+                                    style="@style/Widget.Material3.Chip.Filter" />
 
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipFilterCredit"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="🟢 Saldos a Favor"
-                                style="@style/Widget.Material3.Chip.Filter" />
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/chipFilterDebt"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="🔴 Solo Deudores"
+                                    style="@style/Widget.Material3.Chip.Filter" />
 
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipFilterClear"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="⚪ Al Día"
-                                style="@style/Widget.Material3.Chip.Filter" />
-                        </com.google.android.material.chip.ChipGroup>
-                    </HorizontalScrollView>
-                </LinearLayout>
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/chipFilterCredit"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="🟢 Saldos a Favor"
+                                    style="@style/Widget.Material3.Chip.Filter" />
+
+                                <com.google.android.material.chip.Chip
+                                    android:id="@+id/chipFilterClear"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="⚪ Al Día"
+                                    style="@style/Widget.Material3.Chip.Filter" />
+                            </com.google.android.material.chip.ChipGroup>
+                        </HorizontalScrollView>
+                    </LinearLayout>
+                </com.google.android.material.appbar.AppBarLayout>
 
                 <!-- LISTA DE CLIENTES (RECYCLERVIEW) O ESTADO VACÍO -->
                 <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
+                    android:layout_height="match_parent"
                     android:paddingHorizontal="16dp"
-                    android:paddingTop="12dp">
+                    app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/rvDebtors"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:clipToPadding="false"
+                        android:paddingTop="8dp"
                         android:paddingBottom="72dp" />
 
                     <!-- Empty State -->
@@ -1323,7 +1344,7 @@
                             android:lineSpacingExtra="3dp" />
                     </LinearLayout>
                 </FrameLayout>
-            </LinearLayout>
+            </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
             <!-- PANTALLA 3: CONFIGURACIÓN / MI CUENTA (BARRA SUPERIOR FIJA + CONTENIDO DESPLAZABLE) -->
             <LinearLayout
@@ -2997,7 +3018,7 @@
                         android:layout_marginTop="4dp"
                         android:layout_marginBottom="24dp"
                         android:gravity="center"
-                        android:text="Zeasy v1.5.1 • Ciem tech solutions C.A"
+                        android:text="Zeasy v1.5.2 • Ciem tech solutions C.A"
                         android:textColor="@color/text_muted"
                         android:textSize="13sp" />
 

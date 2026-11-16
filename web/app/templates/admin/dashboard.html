@@ -687,10 +687,10 @@
 
         document.getElementById('udEmail').innerText = d.email || 'No registrado';
         document.getElementById('udDeviceId').innerText = d.device_id;
-        const isLatest = d.is_latest_version || (d.app_version === '1.5.1');
+        const isLatest = d.is_latest_version || (d.app_version === '1.5.2');
         const versionBadge = isLatest
           ? `<span style="color: #1B5E20; background: #E8F5E9; padding: 2px 6px; border-radius: 4px; font-weight: 700;">✓ v${d.app_version} (Al día)</span>`
-          : `<span style="color: #E65100; background: #FFF3E0; padding: 2px 6px; border-radius: 4px; font-weight: 700;">⚠️ v${d.app_version} (Desactualizado, última: v${d.latest_version || '1.5.1'})</span>`;
+          : `<span style="color: #E65100; background: #FFF3E0; padding: 2px 6px; border-radius: 4px; font-weight: 700;">⚠️ v${d.app_version} (Desactualizado, última: v${d.latest_version || '1.5.2'})</span>`;
         document.getElementById('udAppSync').innerHTML = `${versionBadge} &nbsp;•&nbsp; Última sinc: ${d.last_sync_at}`;
 
         document.getElementById('udFormActivateTrial').action = `/${secretPath}/licenses/${d.id}/activate-trial`;

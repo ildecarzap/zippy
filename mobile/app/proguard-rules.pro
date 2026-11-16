@@ -35,3 +35,13 @@
 -keep class com.android.billingclient.** { *; }
 -dontwarn com.android.billingclient.**
 
+# TextToSpeech y Soundbox (Voz en segundo plano sin alteración por R8)
+-keep class com.cobrix.pocket.utils.SoundHelper { *; }
+-keep interface android.speech.tts.TextToSpeech$OnInitListener { *; }
+-keep class * implements android.speech.tts.TextToSpeech$OnInitListener { *; }
+-keep class * extends android.speech.tts.UtteranceProgressListener { *; }
+-keepclassmembers class android.speech.tts.TextToSpeech { *; }
+-keepclassmembers class * {
+    void onInit(int);
+}
+

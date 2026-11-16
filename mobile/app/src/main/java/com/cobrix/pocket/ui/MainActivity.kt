@@ -523,7 +523,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         dbHelper = PocketDatabaseHelper.getInstance(this)
-        soundHelper = SoundHelper(this)
+        soundHelper = SoundHelper.getInstance(this)
 
         setupShiftControl()
         setupCurrencyToggle()
@@ -673,7 +673,6 @@ class MainActivity : AppCompatActivity() {
         stopMirrorLoop()
         celebrationDismissHandler.removeCallbacksAndMessages(null)
         celebrationDialog?.dismiss()
-        soundHelper?.shutdown()
         super.onDestroy()
     }
 
@@ -1406,7 +1405,10 @@ class MainActivity : AppCompatActivity() {
             when (item.itemId) {
                 R.id.nav_cashier -> binding.viewCashier.smoothScrollTo(0, 0)
                 R.id.nav_ledger -> binding.viewLedger.smoothScrollTo(0, 0)
-                R.id.nav_debtors -> binding.rvDebtors.smoothScrollToPosition(0)
+                R.id.nav_debtors -> {
+                    binding.appBarDebtors.setExpanded(true, true)
+                    binding.rvDebtors.smoothScrollToPosition(0)
+                }
                 R.id.nav_settings -> binding.scrollSettingsContent.smoothScrollTo(0, 0)
             }
         }
@@ -6132,8 +6134,7 @@ class MainActivity : AppCompatActivity() {
                         activeCashierBankName = updatedUser.bankName
                         selectedBankConfigCode = updatedUser.bankCode
                         selectedBankConfigName = updatedUser.bankName
-                        soundHelper?.shutdown()
-                        soundHelper = SoundHelper(this@MainActivity)
+                        soundHelper = SoundHelper.getInstance(this@MainActivity)
                         applyCountryProfileToUi()
                         renderConfiguredBanksList()
                         setupCashierBankSelector()
@@ -6603,8 +6604,7 @@ class MainActivity : AppCompatActivity() {
                     activeCashierBankName = updatedUser.bankName
                     selectedBankConfigCode = updatedUser.bankCode
                     selectedBankConfigName = updatedUser.bankName
-                    soundHelper?.shutdown()
-                    soundHelper = SoundHelper(this)
+                    soundHelper = SoundHelper.getInstance(this)
                     applyCountryProfileToUi()
                     setupCashierBankSelector()
                     renderCashierBankCards()
