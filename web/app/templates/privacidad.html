@@ -26,7 +26,7 @@
       </h2>
       <p style="font-size: 0.95rem; color: var(--color-text-main); line-height: 1.6; margin-bottom: 0;">
         <strong>"Tus datos contables se quedan en tu teléfono, tu dinero va directo a tu cuenta."</strong><br>
-        Zeasy opera bajo un modelo de <strong>procesamiento 100% local (On-Device)</strong>. No recopilamos, no transferimos a servidores externos, ni vendemos información personal, balances bancarios ni registros de cobro a terceros.
+        Tus registros de ventas, balances bancarios y notificaciones de pago se procesan de forma <strong>local (On-Device)</strong> y jamás se venden ni se comparten con terceros. Únicamente enviamos de forma cifrada (HTTPS) a nuestro propio servidor de licencias el identificador del dispositivo y, de manera opcional si decides ingresarlos, tu correo electrónico y número de teléfono para gestión de suscripción, soporte y activación.
       </p>
     </div>
 
@@ -128,7 +128,7 @@
         </p>
         <ul style="margin: 0 0 10px 20px; font-size: 0.92rem; color: var(--color-text-main); line-height: 1.7;">
           <li><strong>Google Play Services:</strong> Utilizado para la distribución segura de la aplicación, diagnósticos de estabilidad del sistema operativo y prevención de fraudes según las políticas de Google.</li>
-          <li><strong>Servidor de Licencias Zeasy (Ciem Tech Solutions):</strong> Verifica periódicamente el estado de la suscripción (Plan Básico o PRO) mediante un identificador pseudoanónimo del dispositivo (Device ID), sin vincular datos personales bancarios.</li>
+          <li><strong>Servidor de Licencias Zeasy (Ciem Tech Solutions):</strong> Recibe de forma cifrada en tránsito (HTTPS) el identificador del dispositivo (<em>Device ID</em>) para verificar el estado de la suscripción (Plan Básico o PRO) y, de forma opcional cuando el comerciante los registra en la app, su <strong>dirección de correo electrónico</strong> y <strong>número de teléfono</strong> para activación de prueba gratuita, gestión de licencias, generación de PIN del dashboard, facturación y soporte técnico. Estos datos se utilizan exclusivamente para la funcionalidad de la aplicación y gestión de la licencia; nunca se venden ni se comparten con terceros.</li>
         </ul>
       </div>
 
@@ -148,7 +148,7 @@
           <ol style="margin-left: 20px; font-size: 0.88rem; color: var(--color-text-main); line-height: 1.6;">
             <li><strong>Eliminación directa e inmediata:</strong> Puedes borrar todos tus datos y registros en cualquier momento desde Android en: <em>Ajustes > Aplicaciones > Zeasy > Almacenamiento > "Borrar Datos"</em>.</li>
             <li><strong>Desinstalación:</strong> Al desinstalar la aplicación Zeasy de tu dispositivo, la totalidad de los datos locales se elimina de manera permanente y automática por el sistema operativo.</li>
-            <li><strong>Solicitud asistida:</strong> Si deseas solicitar la desvinculación o baja de cualquier registro de licencia o soporte asociado a tu dispositivo, puedes enviar una solicitud a <a href="mailto:{{ settings.COMPANY_EMAIL }}">{{ settings.COMPANY_EMAIL }}</a> indicando tu número de comercio o dispositivo, y será procesada en un plazo máximo de 48 horas laborables.</li>
+            <li><strong>Solicitud asistida (datos en servidor):</strong> Si deseas solicitar la eliminación definitiva de los datos registrados en nuestro servidor de licencias (<strong>ID de dispositivo, dirección de correo electrónico y número de teléfono</strong>), envía un correo a <a href="mailto:{{ settings.COMPANY_EMAIL }}">{{ settings.COMPANY_EMAIL }}</a> indicando tu correo, teléfono o identificador de dispositivo. Todos estos datos serán eliminados permanentemente en un plazo máximo de <strong>48 horas laborables</strong>, sin período de retención adicional (salvo comprobantes fiscales que la ley exija conservar).</li>
           </ol>
         </div>
       </div>
