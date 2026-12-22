@@ -132,11 +132,12 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <!-- PANTALLA 1: COBRO / CAJA RÁPIDA -->
+            <!-- PANTALLA 2: COBRO / QR / CAJA RÁPIDA -->
             <ScrollView
                 android:id="@+id/viewCashier"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:visibility="gone"
                 android:fillViewport="true"
                 android:background="@color/background">
 
@@ -574,12 +575,12 @@
                 </LinearLayout>
             </ScrollView>
 
-            <!-- PANTALLA 2: CIERRE DE JORNADA / HISTORIAL -->
+            <!-- PANTALLA 1 (HOME BILLETERA): BALANCE, ACCIONES CIRCULARES Y MOVIMIENTOS -->
             <ScrollView
                 android:id="@+id/viewLedger"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:visibility="gone"
+                android:visibility="visible"
                 android:background="@color/background"
                 android:fillViewport="true">
 
@@ -587,93 +588,146 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:paddingHorizontal="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="24dp">
 
-                    <!-- Hero Widget de Balance con Donut Progress Ring (Estilo Analytics Modern Soft UI) -->
-                    <androidx.cardview.widget.CardView
+                    <!-- Acceso Superior Limpio: Solo Cobrar QR -->
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginBottom="20dp"
+                        android:background="@drawable/bg_wallet_pill_active"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="24dp"
+                        android:gravity="center"
+                        android:elevation="2dp">
+
+                        <TextView
+                            android:id="@+id/pillWalletQr"
+                            android:layout_width="wrap_content"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:text="Cobrar QR"
+                            android:fontFamily="@font/outfit"
+                            android:textColor="@color/white"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            android:clickable="true"
+                            android:focusable="true" />
+                    </LinearLayout>
+
+                    <!-- Hero Balance Centrado Estilo DaviPlata (Limpio, Amigable, Con Ojito) -->
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="14dp"
-                        app:cardCornerRadius="20dp"
-                        app:cardElevation="3dp"
-                        app:cardBackgroundColor="@android:color/transparent">
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:paddingBottom="18dp">
+
+                        <TextView
+                            android:id="@+id/tvWalletBalancePrompt"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="¿Cuánta plata tengo hoy?"
+                            android:fontFamily="@font/outfit"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="14sp" />
 
                         <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvNetProfitVes"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="$0"
+                                android:textColor="@color/text_primary"
+                                android:fontFamily="@font/sora"
+                                android:textSize="32sp"
+                                android:singleLine="true"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btnToggleBalanceVisibility"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:layout_marginStart="6dp"
+                                android:gravity="center"
+                                android:text="👁️"
+                                android:textSize="18sp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:background="?attr/selectableItemBackgroundBorderless" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvNetProfitUsd"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="≈ $0.00 USD"
+                            android:textColor="@color/text_muted"
+                            android:fontFamily="@font/outfit"
+                            android:textSize="13sp"
+                            android:singleLine="true"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnToggleBalanceBreakdown"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="4dp"
+                            android:text="Ver más ⌄"
+                            android:fontFamily="@font/outfit"
+                            android:textColor="@color/brand_primary"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:background="?attr/selectableItemBackground" />
+
+                        <!-- Desglose Expandible (Cobrado, Gastos y Donut) -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/layoutBalanceBreakdown"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:background="@drawable/bg_card_hero_jornada"
-                            android:orientation="vertical"
-                            android:padding="14dp">
+                            android:layout_marginTop="12dp"
+                            android:visibility="gone"
+                            app:cardCornerRadius="20dp"
+                            app:cardElevation="2dp"
+                            app:strokeWidth="1dp"
+                            app:strokeColor="@color/border"
+                            app:cardBackgroundColor="@color/surface">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:orientation="horizontal"
-                                android:gravity="center_vertical">
+                                android:gravity="center_vertical"
+                                android:padding="14dp">
 
-                                <!-- Indicador Circular Donut Progress Ring -->
                                 <com.cobrix.pocket.ui.components.DonutProgressView
                                     android:id="@+id/donutJornadaProgress"
-                                    android:layout_width="68dp"
-                                    android:layout_height="68dp" />
+                                    android:layout_width="56dp"
+                                    android:layout_height="56dp"
+                                    android:layout_marginEnd="12dp" />
 
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:layout_marginStart="14dp"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="Balance Neto en Caja"
-                                        android:textColor="#E0F2FE"
-                                        android:fontFamily="@font/outfit"
-                                        android:textStyle="bold"
-                                        android:textSize="12sp" />
-
-                                    <TextView
-                                        android:id="@+id/tvNetProfitVes"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:text="Bs. 0,00"
-                                        android:textColor="@color/white"
-                                        android:fontFamily="@font/sora"
-                                        android:textSize="22sp"
-                                        android:singleLine="true"
-                                        android:textStyle="bold" />
-
-                                    <TextView
-                                        android:id="@+id/tvNetProfitUsd"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="≈ $0.00 USD"
-                                        android:textColor="#7DD3FC"
-                                        android:fontFamily="@font/sora"
-                                        android:textSize="12sp"
-                                        android:singleLine="true"
-                                        android:textStyle="bold" />
-                                </LinearLayout>
-                            </LinearLayout>
-
-                            <!-- Desglose de Cobrado y Gastos (Diseño en Bloques Métricos con Altura Adaptativa) -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
-                                android:orientation="horizontal">
-
-                                <!-- Bloque Cobrado / Ingresos -->
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:layout_marginEnd="5dp"
+                                    android:layout_marginEnd="6dp"
                                     android:background="@drawable/bg_badge_rounded"
-                                    android:backgroundTint="#26FFFFFF"
-                                    android:paddingVertical="7dp"
+                                    android:backgroundTint="@color/income_green_bg"
+                                    android:paddingVertical="8dp"
                                     android:paddingHorizontal="10dp"
                                     android:orientation="vertical">
 
@@ -682,7 +736,7 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="🟢 Cobrado (0)"
-                                        android:textColor="#D1FAE5"
+                                        android:textColor="@color/income_green"
                                         android:fontFamily="@font/outfit"
                                         android:textStyle="bold"
                                         android:textSize="11.5sp"
@@ -693,23 +747,22 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
-                                        android:text="Bs. 0,00"
-                                        android:textColor="@color/white"
+                                        android:text="$0"
+                                        android:textColor="@color/text_primary"
                                         android:fontFamily="@font/sora"
                                         android:textStyle="bold"
-                                        android:textSize="14.5sp"
+                                        android:textSize="14sp"
                                         android:singleLine="true" />
                                 </LinearLayout>
 
-                                <!-- Bloque Gastos / Egresos -->
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:layout_marginStart="5dp"
+                                    android:layout_marginStart="6dp"
                                     android:background="@drawable/bg_badge_rounded"
-                                    android:backgroundTint="#26FFFFFF"
-                                    android:paddingVertical="7dp"
+                                    android:backgroundTint="@color/expense_red_bg"
+                                    android:paddingVertical="8dp"
                                     android:paddingHorizontal="10dp"
                                     android:orientation="vertical">
 
@@ -718,7 +771,7 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="🔴 Gastos"
-                                        android:textColor="#FEE2E2"
+                                        android:textColor="@color/expense_red"
                                         android:fontFamily="@font/outfit"
                                         android:textStyle="bold"
                                         android:textSize="11.5sp"
@@ -729,27 +782,26 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
-                                        android:text="Bs. 0,00"
-                                        android:textColor="@color/white"
+                                        android:text="$0"
+                                        android:textColor="@color/text_primary"
                                         android:fontFamily="@font/sora"
                                         android:textStyle="bold"
-                                        android:textSize="14.5sp"
+                                        android:textSize="14sp"
                                         android:singleLine="true" />
                                 </LinearLayout>
                             </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
 
-                        </LinearLayout>
-                    </androidx.cardview.widget.CardView>
-
-                    <!-- Fila de 4 Acciones Rápidas (Squircles Estilo Soft UI: Azul, Celeste, Naranja, Rosa) -->
+                    <!-- Fila de 4 Botones Circulares Rápidos Estilo DaviPlata (Verde Menta) -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
                         android:gravity="center"
-                        android:layout_marginBottom="16dp">
+                        android:layout_marginBottom="20dp">
 
-                        <!-- 1. Ingreso (Azul) -->
+                        <!-- 1. Ingreso (↓) -->
                         <LinearLayout
                             android:id="@+id/btnAddIncome"
                             android:layout_width="0dp"
@@ -758,20 +810,20 @@
                             android:gravity="center"
                             android:clickable="true"
                             android:focusable="true"
-                            android:foreground="?attr/selectableItemBackground"
+                            android:foreground="?attr/selectableItemBackgroundBorderless"
                             android:orientation="vertical">
 
                             <LinearLayout
-                                android:layout_width="54dp"
-                                android:layout_height="54dp"
-                                android:background="@drawable/bg_squircle_blue"
+                                android:layout_width="58dp"
+                                android:layout_height="58dp"
+                                android:background="@drawable/bg_wallet_circle_mint"
                                 android:gravity="center"
                                 android:elevation="4dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="＋"
+                                    android:text="↓"
                                     android:textColor="@color/white"
                                     android:textSize="24sp"
                                     android:textStyle="bold" />
@@ -780,15 +832,15 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
+                                android:layout_marginTop="8dp"
                                 android:text="Ingreso"
                                 android:textColor="@color/text_primary"
                                 android:fontFamily="@font/outfit"
                                 android:textStyle="bold"
-                                android:textSize="12sp" />
+                                android:textSize="12.5sp" />
                         </LinearLayout>
 
-                        <!-- 2. Cobrar QR (Celeste) -->
+                        <!-- 2. Cobrar (→ abre Bottom Sheet de Opciones QR / WhatsApp) -->
                         <LinearLayout
                             android:id="@+id/btnQuickCashier"
                             android:layout_width="0dp"
@@ -797,57 +849,20 @@
                             android:gravity="center"
                             android:clickable="true"
                             android:focusable="true"
-                            android:foreground="?attr/selectableItemBackground"
+                            android:foreground="?attr/selectableItemBackgroundBorderless"
                             android:orientation="vertical">
 
                             <LinearLayout
-                                android:layout_width="54dp"
-                                android:layout_height="54dp"
-                                android:background="@drawable/bg_squircle_cyan"
+                                android:layout_width="58dp"
+                                android:layout_height="58dp"
+                                android:background="@drawable/bg_wallet_circle_mint_light"
                                 android:gravity="center"
                                 android:elevation="4dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="💵"
-                                    android:textSize="22sp" />
-                            </LinearLayout>
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:text="Cobrar"
-                                android:textColor="@color/text_primary"
-                                android:fontFamily="@font/outfit"
-                                android:textStyle="bold"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-
-                        <!-- 3. Gasto (Naranja) -->
-                        <LinearLayout
-                            android:id="@+id/btnAddExpense"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:foreground="?attr/selectableItemBackground"
-                            android:orientation="vertical">
-
-                            <LinearLayout
-                                android:layout_width="54dp"
-                                android:layout_height="54dp"
-                                android:background="@drawable/bg_squircle_orange"
-                                android:gravity="center"
-                                android:elevation="4dp">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="—"
+                                    android:text="→"
                                     android:textColor="@color/white"
                                     android:textSize="24sp"
                                     android:textStyle="bold" />
@@ -856,15 +871,54 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
+                                android:layout_marginTop="8dp"
+                                android:text="Cobrar"
+                                android:textColor="@color/text_primary"
+                                android:fontFamily="@font/outfit"
+                                android:textStyle="bold"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <!-- 3. Gasto (↑) -->
+                        <LinearLayout
+                            android:id="@+id/btnAddExpense"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackgroundBorderless"
+                            android:orientation="vertical">
+
+                            <LinearLayout
+                                android:layout_width="58dp"
+                                android:layout_height="58dp"
+                                android:background="@drawable/bg_wallet_circle_teal"
+                                android:gravity="center"
+                                android:elevation="4dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="↑"
+                                    android:textColor="@color/white"
+                                    android:textSize="24sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
                                 android:text="Gasto"
                                 android:textColor="@color/text_primary"
                                 android:fontFamily="@font/outfit"
                                 android:textStyle="bold"
-                                android:textSize="12sp" />
+                                android:textSize="12.5sp" />
                         </LinearLayout>
 
-                        <!-- 4. Voz (Rosa) -->
+                        <!-- 4. Voz / Más (+) -->
                         <LinearLayout
                             android:id="@+id/btnVoiceRecordMovement"
                             android:layout_width="0dp"
@@ -873,15 +927,15 @@
                             android:gravity="center"
                             android:clickable="true"
                             android:focusable="true"
-                            android:foreground="?attr/selectableItemBackground"
+                            android:foreground="?attr/selectableItemBackgroundBorderless"
                             android:orientation="vertical">
 
                             <LinearLayout
-                                android:layout_width="54dp"
-                                android:layout_height="54dp"
-                                android:background="@drawable/bg_squircle_pink"
+                                android:layout_width="58dp"
+                                android:layout_height="58dp"
+                                android:background="@drawable/bg_wallet_circle_soft"
                                 android:gravity="center"
-                                android:elevation="4dp">
+                                android:elevation="3dp">
 
                                 <TextView
                                     android:layout_width="wrap_content"
@@ -893,14 +947,409 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
+                                android:layout_marginTop="8dp"
                                 android:text="Voz"
                                 android:textColor="@color/text_primary"
                                 android:fontFamily="@font/outfit"
                                 android:textStyle="bold"
-                                android:textSize="12sp" />
+                                android:textSize="12.5sp" />
                         </LinearLayout>
                     </LinearLayout>
+
+                    <!-- ALERTA RÁPIDA: Pago Bre-B / DaviPlata recibido sin monto (Toca para ingresar) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/cardPendingBreBPayment"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="16dp"
+                        android:visibility="gone"
+                        app:cardCornerRadius="18dp"
+                        app:cardElevation="3dp"
+                        app:strokeWidth="1.5dp"
+                        app:strokeColor="@color/warning_orange"
+                        app:cardBackgroundColor="@color/warning_orange_bg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:padding="14dp">
+
+                            <TextView
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:gravity="center"
+                                android:text="🔑"
+                                android:textSize="20sp"
+                                android:background="@drawable/bg_wallet_circle_soft" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="12dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/tvPendingBreBTitle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Pago recibido por Llaves (Sin monto)"
+                                    android:fontFamily="@font/sora"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvPendingBreBSubtitle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="Toca aquí para ingresar el monto recibido"
+                                    android:fontFamily="@font/outfit"
+                                    android:textColor="@color/warning_orange"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Anotar ➔"
+                                android:fontFamily="@font/outfit"
+                                android:textColor="@color/warning_orange"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Cuadrícula 2x2 de 4 Accesos Directos Estilo Wallet (ocupa el espacio limpio del Inicio) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:layout_marginTop="4dp">
+
+                        <!-- Fila 1: Mis Llaves/Alias & QR  |  Mis Fiados -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="12dp">
+
+                            <!-- Tarjeta 1: Mis Llaves / Alias y QR (dinámica por país) -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/cardWalletShortcutQr"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginEnd="6dp"
+                                app:cardCornerRadius="20dp"
+                                app:cardElevation="2dp"
+                                app:strokeWidth="1dp"
+                                app:strokeColor="@color/border"
+                                app:cardBackgroundColor="@color/surface"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="16dp">
+
+                                    <TextView
+                                        android:layout_width="40dp"
+                                        android:layout_height="40dp"
+                                        android:gravity="center"
+                                        android:text="🔑"
+                                        android:textSize="20sp"
+                                        android:background="@drawable/bg_badge_rounded"
+                                        android:backgroundTint="@color/brand_primary_subtle" />
+
+                                    <TextView
+                                        android:id="@+id/tvWalletShortcutQrTitle"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="12dp"
+                                        android:text="Mis Cobros y QR"
+                                        android:fontFamily="@font/sora"
+                                        android:textColor="@color/text_primary"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvWalletShortcutQrSubtitle"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="Tus cuentas y códigos QR"
+                                        android:fontFamily="@font/outfit"
+                                        android:textColor="@color/text_secondary"
+                                        android:textSize="12sp"
+                                        android:maxLines="2" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <!-- Tarjeta 2: Mis Fiados -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/cardWalletShortcutDebtors"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="6dp"
+                                app:cardCornerRadius="20dp"
+                                app:cardElevation="2dp"
+                                app:strokeWidth="1dp"
+                                app:strokeColor="@color/border"
+                                app:cardBackgroundColor="@color/surface"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="16dp">
+
+                                    <TextView
+                                        android:layout_width="40dp"
+                                        android:layout_height="40dp"
+                                        android:gravity="center"
+                                        android:text="📒"
+                                        android:textSize="20sp"
+                                        android:background="@drawable/bg_badge_rounded"
+                                        android:backgroundTint="@color/warning_orange_bg" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="12dp"
+                                        android:text="Mis Fiados"
+                                        android:fontFamily="@font/sora"
+                                        android:textColor="@color/text_primary"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="Cobra cuentas pendientes fácil"
+                                        android:fontFamily="@font/outfit"
+                                        android:textColor="@color/text_secondary"
+                                        android:textSize="12sp"
+                                        android:maxLines="2" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+
+                        <!-- Fila 2: Movimientos  |  Cierre y Reportes -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="12dp">
+
+                            <!-- Tarjeta 3: Movimientos -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/cardWalletShortcutMovements"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginEnd="6dp"
+                                app:cardCornerRadius="20dp"
+                                app:cardElevation="2dp"
+                                app:strokeWidth="1dp"
+                                app:strokeColor="@color/border"
+                                app:cardBackgroundColor="@color/surface"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="16dp">
+
+                                    <TextView
+                                        android:layout_width="40dp"
+                                        android:layout_height="40dp"
+                                        android:gravity="center"
+                                        android:text="🧾"
+                                        android:textSize="20sp"
+                                        android:background="@drawable/bg_badge_rounded"
+                                        android:backgroundTint="@color/brand_primary_subtle" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="12dp"
+                                        android:text="Movimientos"
+                                        android:fontFamily="@font/sora"
+                                        android:textColor="@color/text_primary"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="Historial de cobros y gastos"
+                                        android:fontFamily="@font/outfit"
+                                        android:textColor="@color/text_secondary"
+                                        android:textSize="12sp"
+                                        android:maxLines="2" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <!-- Tarjeta 4: Cierre y Reportes -->
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/cardWalletShortcutReports"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:layout_marginStart="6dp"
+                                app:cardCornerRadius="20dp"
+                                app:cardElevation="2dp"
+                                app:strokeWidth="1dp"
+                                app:strokeColor="@color/border"
+                                app:cardBackgroundColor="@color/surface"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="16dp">
+
+                                    <TextView
+                                        android:layout_width="40dp"
+                                        android:layout_height="40dp"
+                                        android:gravity="center"
+                                        android:text="📊"
+                                        android:textSize="20sp"
+                                        android:background="@drawable/bg_badge_rounded"
+                                        android:backgroundTint="@color/brand_primary_subtle" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="12dp"
+                                        android:text="Cierre y Reportes"
+                                        android:fontFamily="@font/sora"
+                                        android:textColor="@color/text_primary"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="Comparte resumen en PDF o WhatsApp"
+                                        android:fontFamily="@font/outfit"
+                                        android:textColor="@color/text_secondary"
+                                        android:textSize="12sp"
+                                        android:maxLines="2" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+
+                        <!-- Tarjeta Ancha Llamativa: Cobrar por WhatsApp -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/cardWalletShortcutWhatsapp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            app:cardCornerRadius="20dp"
+                            app:cardElevation="4dp"
+                            app:strokeWidth="0dp"
+                            app:cardBackgroundColor="@android:color/transparent"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_wallet_whatsapp_card"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:padding="16dp">
+
+                                <TextView
+                                    android:layout_width="44dp"
+                                    android:layout_height="44dp"
+                                    android:gravity="center"
+                                    android:text="💬"
+                                    android:textSize="21sp"
+                                    android:background="@drawable/bg_badge_rounded"
+                                    android:backgroundTint="#33FFFFFF" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:layout_marginStart="14dp"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Cobrar por WhatsApp"
+                                        android:fontFamily="@font/sora"
+                                        android:textColor="@color/white"
+                                        android:textSize="15sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="Envía monto, datos y QR al cliente en 1 clic"
+                                        android:fontFamily="@font/outfit"
+                                        android:textColor="#ECFDF5"
+                                        android:textSize="12.5sp" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="➔"
+                                    android:textColor="@color/white"
+                                    android:textSize="18sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
+
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- PANTALLA DEDICADA: MOVIMIENTOS E HISTORIAL -->
+            <ScrollView
+                android:id="@+id/viewMovements"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone"
+                android:background="@color/background"
+                android:fillViewport="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="18dp"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="28dp">
 
                     <!-- Título de Sección y Acceso a Reportes (Fila Superior) -->
                     <LinearLayout
@@ -908,8 +1357,7 @@
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
-                        android:layout_marginTop="22dp"
-                        android:layout_marginBottom="8dp">
+                        android:layout_marginBottom="10dp">
 
                         <TextView
                             android:id="@+id/tvLedgerListTitle"
@@ -3070,13 +3518,35 @@
 
         </FrameLayout>
 
-        <!-- Bottom Navigation (Fijo abajo, sin superponerse ni tapar el botón de guardar) -->
+        <!-- Bottom Navigation (Fijo abajo con espacio central para botón grande de QR) -->
         <com.google.android.material.bottomnavigation.BottomNavigationView
             android:id="@+id/bottomNavigation"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            app:labelVisibilityMode="labeled"
             app:menu="@menu/bottom_nav_menu" />
 
     </LinearLayout>
+
+    <!-- Botón Central Grande de QR estilo DaviPlata (flotando en todo el medio) -->
+    <FrameLayout
+        android:id="@+id/fabCenterQr"
+        android:layout_width="66dp"
+        android:layout_height="66dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_wallet_center_qr"
+        android:elevation="12dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="Cobrar con QR">
+
+        <ImageView
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_qr_center"
+            android:contentDescription="Código QR" />
+    </FrameLayout>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

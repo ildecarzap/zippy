@@ -65,11 +65,33 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:text="Habilita las funciones avanzadas en tu terminal"
-                    android:textColor="@color/primary"
+                    android:textColor="@color/brand_primary"
                     android:textStyle="bold"
-                    android:textSize="14sp" />
+                    android:textSize="13.5sp" />
             </LinearLayout>
         </LinearLayout>
+
+        <!-- Botón Principal Visible sin Scroll: Prueba Gratis de 7 Días (Solo si no la ha usado) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnProTrial"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="52dp"
+            android:layout_marginTop="14dp"
+            android:text="🎁 Activar 7 Días de Prueba Gratis"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textStyle="bold"
+            android:textSize="15sp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            app:autoSizeTextType="uniform"
+            app:autoSizeMinTextSize="11sp"
+            app:autoSizeMaxTextSize="15sp"
+            app:backgroundTint="@color/brand_primary"
+            app:cornerRadius="14dp" />
 
         <!-- Tarjeta de Beneficios PRO (Alto Contraste) -->
         <com.google.android.material.card.MaterialCardView
@@ -410,28 +432,6 @@
                     app:cornerRadius="12dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-
-        <!-- Botón 1: Prueba Gratis de 7 Días (Solo si no la ha usado) -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnProTrial"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="50dp"
-            android:layout_marginTop="12dp"
-            android:text="✨ Activar 7 Días de Prueba Gratis"
-            android:textAllCaps="false"
-            android:textColor="@color/white"
-            android:textStyle="bold"
-            android:textSize="14.5sp"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="8dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            app:autoSizeTextType="uniform"
-            app:autoSizeMinTextSize="11sp"
-            app:autoSizeMaxTextSize="15sp"
-            app:backgroundTint="@color/accent_green"
-            app:cornerRadius="12dp" />
 
         <!-- Soporte Comercial y Atención al Cliente (Terminología Neutral Google Play) -->
         <TextView

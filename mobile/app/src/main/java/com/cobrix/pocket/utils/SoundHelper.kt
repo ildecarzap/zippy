@@ -309,6 +309,15 @@ class SoundHelper private constructor(private val context: Context) : TextToSpee
         speakOrQueue(phrase, "EXPENSE_ANNOUNCE")
     }
 
+    /**
+     * Anuncia un pago recibido sin monto en la notificación (ej. Bre-B hacia DaviPlata)
+     * invitando al usuario a ingresar el valor manualmente.
+     */
+    fun announcePendingAmountPayment(bankName: String = "DaviPlata") {
+        val phrase = "Recibiste plata por llaves en $bankName. Abre Zeasy para ingresar el monto."
+        speakOrQueue(phrase, "PAYMENT_PENDING_AMOUNT_ANNOUNCE")
+    }
+
     fun shutdown() {
         pendingPhrasesQueue.clear()
         try {

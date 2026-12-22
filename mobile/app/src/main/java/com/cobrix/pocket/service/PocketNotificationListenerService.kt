@@ -58,6 +58,8 @@ class PocketNotificationListenerService : NotificationListenerService() {
         const val EXTRA_PHONE = "extra_phone"
         const val EXTRA_RECONCILED_DEBTOR = "extra_reconciled_debtor"
         const val EXTRA_IS_OUTGOING = "extra_is_outgoing"
+        const val EXTRA_IS_AMOUNT_PENDING = "extra_is_amount_pending"
+        const val EXTRA_TX_ID = "extra_tx_id"
         const val EXTRA_EXPECTED_AMOUNT = "extra_expected_amount"
         const val EXTRA_MISSING_AMOUNT = "extra_missing_amount"
         private const val CHANNEL_ID = "cobrix_pocket_alerts"
@@ -455,7 +457,7 @@ class PocketNotificationListenerService : NotificationListenerService() {
             val candTxType = if (candidateParsed.isOutgoing) TransactionType.EXPENSE else TransactionType.INCOME
 
             // Verificar primero en BD y luego en memoria para no descartar un segundo cobro apilado en la misma notificación
-            if (dbHelper.hasDuplicateIncome(
+            if (!candidateParsed.isAmountPending && dbHelper.hasDuplicateIncome(
                     reference = candidateParsed.referenciaUltimos4,
                     amountVes = candAmountVes,
                     amountUsd = candAmountUsd,
@@ -467,7 +469,7 @@ class PocketNotificationListenerService : NotificationListenerService() {
                 continue
             }
 
-            if (PaymentDeduplicator.isPaymentDuplicate(candidateParsed)) {
+            if (!candidateParsed.isAmountPending && PaymentDeduplicator.isPaymentDuplicate(candidateParsed)) {
                 continue
             }
 
@@ -525,6 +527,47 @@ class PocketNotificationListenerService : NotificationListenerService() {
                 putExtra(EXTRA_IS_OUTGOING, true)
             }
             sendBroadcast(outBroadcast)
+            return true
+        }
+
+        // Caso Bre-B -> DaviPlata: ingreso confirmado por Llaves sin monto en la notificación
+        if (parsedPayment.isAmountPending) {
+            acquirePaymentWakeLock()
+            Log.i(TAG, "🔑 Ingreso por Llaves sin monto detectado: Banco=${parsedPayment.bancoEmisor}, Ref=${parsedPayment.referenciaUltimos4}")
+            val pendingTx = Transaction(
+                amount = 0.0,
+                amountUsd = 0.0,
+                reference = parsedPayment.referenciaUltimos4,
+                bankCode = parsedPayment.bancoCodigo.sudebanCode,
+                bankName = parsedPayment.bancoEmisor,
+                senderName = "Llave Bre-B",
+                type = TransactionType.INCOME,
+                category = com.cobrix.pocket.data.model.TransactionCategories.INCOME_PENDING_AMOUNT,
+                note = "Pago recibido por Llaves (sin monto en notificación) — Toca para ingresar el valor",
+                timestamp = System.currentTimeMillis(),
+                isManual = false
+            )
+            val pendingTxId = dbHelper.insertTransaction(pendingTx)
+
+            if (playSound) {
+                if (profile.soundboxMode == "VOICE" && PlanCapabilityManager.canUseVoiceSoundbox(this)) {
+                    soundHelper?.announcePendingAmountPayment(parsedPayment.bancoCodigo.displayName)
+                } else if (profile.soundboxMode != "MUTED") {
+                    soundHelper?.playCashRegisterSound()
+                }
+            }
+
+            val pendingBroadcast = Intent(ACTION_PAYMENT_RECEIVED).apply {
+                setPackage(this@PocketNotificationListenerService.packageName)
+                putExtra(EXTRA_AMOUNT, 0.0)
+                putExtra(EXTRA_AMOUNT_USD, 0.0)
+                putExtra(EXTRA_IS_CRYPTO, false)
+                putExtra(EXTRA_REF, parsedPayment.referenciaUltimos4)
+                putExtra(EXTRA_BANK, parsedPayment.bancoEmisor)
+                putExtra(EXTRA_IS_AMOUNT_PENDING, true)
+                putExtra(EXTRA_TX_ID, pendingTxId)
+            }
+            sendBroadcast(pendingBroadcast)
             return true
         }
 

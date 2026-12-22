@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Brand Primary en Modo Oscuro (Deep Teal Petrol Accent) -->
-    <color name="brand_primary">#00B4D8</color>
-    <color name="brand_primary_hover">#48CAE4</color>
-    <color name="brand_primary_subtle">#003B4D</color>
+    <!-- Brand Primary en Modo Oscuro (Zeasy Mint Neón #10B981) -->
+    <color name="brand_primary">#10B981</color>
+    <color name="brand_primary_hover">#34D399</color>
+    <color name="brand_primary_subtle">#064E3B</color>
 
     <!-- Paleta inspirada en el logo Zeasy (Modo Oscuro Deep Teal Petrol #00212B) -->
     <color name="primary">#001A23</color>
     <color name="primary_light">#002E3D</color>
-    <color name="accent_cyan">#00B4D8</color>
-    <color name="accent_cyan_light">#48CAE4</color>
-    <color name="accent_cyan_bg">#003B4D</color>
-    <color name="accent_blue">#38BDF8</color>
-    <color name="accent_blue_bg">#003447</color>
+    <color name="accent_cyan">#10B981</color>
+    <color name="accent_cyan_light">#34D399</color>
+    <color name="accent_cyan_bg">#064E3B</color>
+    <color name="accent_blue">#10B981</color>
+    <color name="accent_blue_bg">#064E3B</color>
 
     <!-- Éxito / Ingresos (Esmeralda Neón) -->
     <color name="accent_green">#00D084</color>
@@ -60,7 +60,7 @@
     <color name="slate_900">#FFFFFF</color>
 
     <!-- Navegación -->
-    <color name="nav_active">#00B4D8</color>
+    <color name="nav_active">#10B981</color>
     <color name="nav_inactive">#7FA8B8</color>
 
     <!-- Billeteras Digitales y Cripto (Adaptados a Modo Oscuro) -->

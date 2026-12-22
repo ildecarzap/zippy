@@ -89,8 +89,8 @@ object CountryProfileCatalog {
         requiresExchangeRate = false,
         idDocumentLabel = "Cédula o NIT",
         idDocumentHint = "1020304050 o 900123456-1",
-        phoneHint = "3001234567",
-        instantPaySystemName = "Transferencia (Nequi / Bancos)",
+        phoneHint = "@tunegocio, correo o 3001234567",
+        instantPaySystemName = "Bre-B / Nequi / DaviPlata",
         billingStrategy = PrimaryBillingStrategy.GOOGLE_PLAY_BILLING_FIRST
     )
 

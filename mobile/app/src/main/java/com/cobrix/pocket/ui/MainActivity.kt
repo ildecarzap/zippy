@@ -56,6 +56,7 @@ import com.cobrix.pocket.databinding.DialogAddIncomeBinding
 import com.cobrix.pocket.databinding.DialogEditTransactionBinding
 import com.cobrix.pocket.databinding.DialogShareReportBinding
 import com.cobrix.pocket.databinding.DialogVoiceConfirmationBinding
+import com.cobrix.pocket.databinding.DialogWalletQrOptionsBinding
 import com.cobrix.pocket.databinding.ItemTransactionBinding
 import com.cobrix.pocket.service.PocketNotificationListenerService
 import com.cobrix.pocket.utils.BiometricHelper
@@ -413,6 +414,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Estado de visualización del Home Billetera (ocultar balance / desglose expandible)
+    private var isBalanceHidden: Boolean = false
+    private var isBalanceBreakdownExpanded: Boolean = false
+
     // Receptor en tiempo real para cuando el servicio captura un pago o salida bancaria
     private val paymentReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -421,6 +426,29 @@ class MainActivity : AppCompatActivity() {
                 if (isOutgoing) {
                     runOnUiThread {
                         loadTodayLedger()
+                    }
+                    return
+                }
+
+                val isAmountPending = intent.getBooleanExtra(PocketNotificationListenerService.EXTRA_IS_AMOUNT_PENDING, false)
+                if (isAmountPending) {
+                    val bank = intent.getStringExtra(PocketNotificationListenerService.EXTRA_BANK) ?: "Bre-B / DaviPlata"
+                    val pendingTxId = intent.getLongExtra(PocketNotificationListenerService.EXTRA_TX_ID, -1L)
+                    runOnUiThread {
+                        loadTodayLedger()
+                        Toast.makeText(
+                            this@MainActivity,
+                            "🔑 Pago recibido por Llaves ($bank) — Ingresa el monto",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        if (pendingTxId > 0L) {
+                            val now = System.currentTimeMillis()
+                            val todayPending = dbHelper.getTransactionsBetween(now - 86_400_000L, now + 60_000L)
+                                .firstOrNull { tx -> tx.id == pendingTxId && tx.category == TransactionCategories.INCOME_PENDING_AMOUNT }
+                            if (todayPending != null) {
+                                showCompletePendingAmountDialog(todayPending)
+                            }
+                        }
                     }
                     return
                 }
@@ -501,17 +529,23 @@ class MainActivity : AppCompatActivity() {
                 binding.viewSettings.visibility == View.VISIBLE &&
                 binding.layoutBottomSaveSettingsBar.visibility == View.VISIBLE
 
+            val fabParams = binding.fabCenterQr.layoutParams as? androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams
             if (isRealSoftKeyboardVisible) {
                 if (shouldHideBottomNav) {
                     binding.bottomNavigation.visibility = View.GONE
+                    binding.fabCenterQr.visibility = View.GONE
                 } else {
                     binding.bottomNavigation.visibility = View.VISIBLE
+                    binding.fabCenterQr.visibility = View.GONE
                     binding.bottomNavigation.setPadding(0, 0, 0, 0)
                 }
                 view.setPadding(0, 0, 0, imeInsets.bottom)
             } else {
                 binding.bottomNavigation.visibility = View.VISIBLE
+                binding.fabCenterQr.visibility = View.VISIBLE
                 binding.bottomNavigation.setPadding(0, 0, 0, systemBars.bottom)
+                fabParams?.bottomMargin = systemBars.bottom + (14 * density).toInt()
+                binding.fabCenterQr.layoutParams = fabParams
                 view.setPadding(0, 0, 0, 0)
             }
 
@@ -538,13 +572,18 @@ class MainActivity : AppCompatActivity() {
         checkNotificationPermission()
         checkBiometricAuthOnStart()
 
-        // Interceptar botón atrás si hay cambios pendientes en ajustes
+        // Iniciar en la pantalla principal tipo Billetera (Inicio)
+        binding.bottomNavigation.selectedItemId = R.id.nav_ledger
+
+        // Interceptar botón atrás si está en Ajustes o Fiados para regresar al Inicio
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (binding.viewSettings.visibility == View.VISIBLE) {
                     checkUnsavedSettingsBeforeNavigating {
-                        binding.bottomNavigation.selectedItemId = R.id.nav_cashier
+                        binding.bottomNavigation.selectedItemId = R.id.nav_ledger
                     }
+                } else if (binding.viewDebtors.visibility == View.VISIBLE) {
+                    showWalletHomeScreen()
                 } else {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
@@ -1335,7 +1374,36 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showWalletHomeScreen() {
+        hideSoftKeyboard()
+        binding.viewCashier.visibility = View.GONE
+        binding.viewLedger.visibility = View.VISIBLE
+        binding.viewMovements.visibility = View.GONE
+        binding.viewDebtors.visibility = View.GONE
+        binding.viewSettings.visibility = View.GONE
+        loadTodayLedger()
+        binding.viewLedger.post { binding.viewLedger.scrollTo(0, 0) }
+        binding.bottomNavigation.menu.findItem(R.id.nav_ledger).isChecked = true
+    }
+
+    private fun openDebtorsScreen() {
+        checkUnsavedSettingsBeforeNavigating {
+            hideSoftKeyboard()
+            binding.viewCashier.visibility = View.GONE
+            binding.viewLedger.visibility = View.GONE
+            binding.viewMovements.visibility = View.GONE
+            binding.viewDebtors.visibility = View.VISIBLE
+            binding.viewSettings.visibility = View.GONE
+            loadDebtors()
+        }
+    }
+
     private fun setupNavigation() {
+        binding.fabCenterQr.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            binding.bottomNavigation.selectedItemId = R.id.nav_cashier
+        }
+
         binding.bottomNavigation.setOnItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.nav_cashier -> {
@@ -1343,6 +1411,7 @@ class MainActivity : AppCompatActivity() {
                         hideSoftKeyboard()
                         binding.viewCashier.visibility = View.VISIBLE
                         binding.viewLedger.visibility = View.GONE
+                        binding.viewMovements.visibility = View.GONE
                         binding.viewDebtors.visibility = View.GONE
                         binding.viewSettings.visibility = View.GONE
                         setupCashierBankSelector()
@@ -1358,6 +1427,7 @@ class MainActivity : AppCompatActivity() {
                         hideSoftKeyboard()
                         binding.viewCashier.visibility = View.GONE
                         binding.viewLedger.visibility = View.VISIBLE
+                        binding.viewMovements.visibility = View.GONE
                         binding.viewDebtors.visibility = View.GONE
                         binding.viewSettings.visibility = View.GONE
                         loadTodayLedger()
@@ -1366,22 +1436,30 @@ class MainActivity : AppCompatActivity() {
                     }
                     binding.viewSettings.visibility != View.VISIBLE || !hasPendingSettingsChanges()
                 }
-                R.id.nav_debtors -> {
+                R.id.nav_movements -> {
                     checkUnsavedSettingsBeforeNavigating {
                         hideSoftKeyboard()
                         binding.viewCashier.visibility = View.GONE
                         binding.viewLedger.visibility = View.GONE
-                        binding.viewDebtors.visibility = View.VISIBLE
+                        binding.viewMovements.visibility = View.VISIBLE
+                        binding.viewDebtors.visibility = View.GONE
                         binding.viewSettings.visibility = View.GONE
-                        loadDebtors()
-                        binding.bottomNavigation.menu.findItem(R.id.nav_debtors).isChecked = true
+                        loadTodayLedger()
+                        binding.viewMovements.post { binding.viewMovements.scrollTo(0, 0) }
+                        binding.bottomNavigation.menu.findItem(R.id.nav_movements).isChecked = true
                     }
                     binding.viewSettings.visibility != View.VISIBLE || !hasPendingSettingsChanges()
+                }
+                R.id.nav_reports -> {
+                    hideSoftKeyboard()
+                    showShareReportDialog()
+                    false
                 }
                 R.id.nav_settings -> {
                     hideSoftKeyboard()
                     binding.viewCashier.visibility = View.GONE
                     binding.viewLedger.visibility = View.GONE
+                    binding.viewMovements.visibility = View.GONE
                     binding.viewDebtors.visibility = View.GONE
                     binding.viewSettings.visibility = View.VISIBLE
                     loadSettings(forceReload = false)
@@ -1404,11 +1482,15 @@ class MainActivity : AppCompatActivity() {
         binding.bottomNavigation.setOnItemReselectedListener { item ->
             when (item.itemId) {
                 R.id.nav_cashier -> binding.viewCashier.smoothScrollTo(0, 0)
-                R.id.nav_ledger -> binding.viewLedger.smoothScrollTo(0, 0)
-                R.id.nav_debtors -> {
-                    binding.appBarDebtors.setExpanded(true, true)
-                    binding.rvDebtors.smoothScrollToPosition(0)
+                R.id.nav_ledger -> {
+                    if (binding.viewLedger.visibility != View.VISIBLE) {
+                        showWalletHomeScreen()
+                    } else {
+                        binding.viewLedger.smoothScrollTo(0, 0)
+                    }
                 }
+                R.id.nav_movements -> binding.viewMovements.smoothScrollTo(0, 0)
+                R.id.nav_reports -> showShareReportDialog()
                 R.id.nav_settings -> binding.scrollSettingsContent.smoothScrollTo(0, 0)
             }
         }
@@ -2423,15 +2505,51 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    // --- TAB JORNADA / CIERRE DE CAJA ---
+    // --- TAB INICIO / BILLETERA Y CIERRE DE CAJA ---
     private fun setupLedgerActions() {
+        binding.pillWalletQr.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            binding.bottomNavigation.selectedItemId = R.id.nav_cashier
+        }
+
+        binding.btnToggleBalanceVisibility.setOnClickListener {
+            isBalanceHidden = !isBalanceHidden
+            loadTodayLedger()
+        }
+
+        binding.btnToggleBalanceBreakdown.setOnClickListener {
+            isBalanceBreakdownExpanded = !isBalanceBreakdownExpanded
+            binding.layoutBalanceBreakdown.visibility = if (isBalanceBreakdownExpanded) View.VISIBLE else View.GONE
+            binding.btnToggleBalanceBreakdown.text = if (isBalanceBreakdownExpanded) "Ver menos ⌃" else "Ver más ⌄"
+        }
+
+        binding.cardWalletShortcutQr.setOnClickListener {
+            binding.bottomNavigation.selectedItemId = R.id.nav_cashier
+        }
+
+        binding.cardWalletShortcutDebtors.setOnClickListener {
+            openDebtorsScreen()
+        }
+
+        binding.cardWalletShortcutMovements.setOnClickListener {
+            binding.bottomNavigation.selectedItemId = R.id.nav_movements
+        }
+
+        binding.cardWalletShortcutReports.setOnClickListener {
+            showShareReportDialog()
+        }
+
+        binding.cardWalletShortcutWhatsapp.setOnClickListener {
+            showWhatsAppChargeDialog()
+        }
+
         binding.btnAddIncome.setOnClickListener {
             showAddIncomeDialog()
         }
 
         binding.btnQuickCashier.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            binding.bottomNavigation.selectedItemId = R.id.nav_cashier
+            showWalletQrOptionsSheet()
         }
 
         binding.btnAddExpense.setOnClickListener {
@@ -3630,7 +3748,13 @@ class MainActivity : AppCompatActivity() {
         binding.tvTotalIncomeVes.text = String.format(Locale.US, "%s %.2f", localSym, income)
         binding.tvIncomeCount.text = "🟢 Cobrado ($count)"
         binding.tvTotalExpenseVes.text = String.format(Locale.US, "%s %.2f", localSym, expense)
-        binding.tvNetProfitVes.text = String.format(Locale.US, "%s %.2f", localSym, net)
+        if (isBalanceHidden) {
+            binding.tvNetProfitVes.text = "$ ••••••"
+            binding.btnToggleBalanceVisibility.text = "🙈"
+        } else {
+            binding.tvNetProfitVes.text = String.format(Locale.US, "%s %.2f", localSym, net)
+            binding.btnToggleBalanceVisibility.text = "👁️"
+        }
         binding.tvNetProfitUsd.text = if (countryProfile.supportsExchangeRate) {
             String.format(Locale.US, "≈ $%.2f USD", netUsd)
         } else if (summary.cryptoIncomeUsd > 0.0 || summary.cryptoExpenseUsd > 0.0) {
@@ -3649,12 +3773,48 @@ class MainActivity : AppCompatActivity() {
         }
         binding.donutJornadaProgress.setProgress(progressVal)
 
-        // Optimización de rendimiento: Si la pestaña de Historial no está visible, no re-inflar toda la lista
-        if (binding.viewLedger.visibility != View.VISIBLE) {
+        // Actualizar tarjeta de accesos según el país activo (sin mezclar bancos de otros países)
+        when (countryProfile.code) {
+            CountryCode.CO -> {
+                binding.tvWalletShortcutQrTitle.text = "Mis Llaves y QR"
+                binding.tvWalletShortcutQrSubtitle.text = "Bre-B, Nequi, DaviPlata y bancos"
+            }
+            CountryCode.AR -> {
+                binding.tvWalletShortcutQrTitle.text = "Mis Alias y QR"
+                binding.tvWalletShortcutQrSubtitle.text = "Mercado Pago, Cuenta DNI, BNA+, Ualá"
+            }
+            CountryCode.VE -> {
+                binding.tvWalletShortcutQrTitle.text = "Pago Móvil y QR"
+                binding.tvWalletShortcutQrSubtitle.text = "BDV, Banesco, Mercantil, BNC, Ubii"
+            }
+        }
+
+        // Optimización de rendimiento: Si ni Inicio ni Movimientos están visibles, no re-inflar la lista
+        if (binding.viewLedger.visibility != View.VISIBLE && binding.viewMovements.visibility != View.VISIBLE) {
             return
         }
 
         val allTransactions = dbHelper.getTransactionsBetween(startTime, endTime)
+        // Mostrar tarjeta de alerta rápida si hay pagos Bre-B / DaviPlata recibidos sin monto
+        val pendingAmountTxs = allTransactions.filter {
+            it.type == TransactionType.INCOME && it.category == TransactionCategories.INCOME_PENDING_AMOUNT
+        }
+        if (pendingAmountTxs.isNotEmpty()) {
+            val firstPending = pendingAmountTxs.first()
+            binding.cardPendingBreBPayment.visibility = View.VISIBLE
+            binding.tvPendingBreBTitle.text = if (pendingAmountTxs.size == 1) {
+                "Pago recibido por Llaves (${firstPending.bankName.ifBlank { "DaviPlata" }})"
+            } else {
+                "${pendingAmountTxs.size} pagos recibidos por Llaves sin monto"
+            }
+            binding.tvPendingBreBSubtitle.text = "Toca aquí para anotar el valor recibido en tu billetera"
+            binding.cardPendingBreBPayment.setOnClickListener {
+                showCompletePendingAmountDialog(firstPending)
+            }
+        } else {
+            binding.cardPendingBreBPayment.visibility = View.GONE
+        }
+
         val searchQuery = binding.etLedgerSearch.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
         val transactions = if (searchQuery.isEmpty()) {
             allTransactions
@@ -3697,7 +3857,16 @@ class MainActivity : AppCompatActivity() {
                                tx.category.contains("Binance", ignoreCase = true) ||
                                tx.category.contains("Cripto", ignoreCase = true)
 
-                if (isIncome) {
+                val isPendingAmount = isIncome && tx.category == TransactionCategories.INCOME_PENDING_AMOUNT
+
+                if (isPendingAmount) {
+                    itemBinding.ivTxIcon.setImageResource(R.drawable.ic_cashier)
+                    itemBinding.ivTxIcon.setColorFilter(ContextCompat.getColor(this, R.color.warning_orange))
+                    itemBinding.ivTxIcon.backgroundTintList = ContextCompat.getColorStateList(this, R.color.warning_orange_bg)
+                    itemBinding.tvTxTitle.text = "🔑 Pago por Llaves (${tx.bankName.ifBlank { "DaviPlata" }})"
+                    itemBinding.tvTxAmount.text = "Anotar monto"
+                    itemBinding.tvTxAmount.setTextColor(ContextCompat.getColor(this, R.color.warning_orange))
+                } else if (isIncome) {
                     itemBinding.ivTxIcon.setImageResource(R.drawable.ic_cashier)
                     itemBinding.ivTxIcon.setColorFilter(ContextCompat.getColor(this, R.color.accent_green))
                     itemBinding.ivTxIcon.backgroundTintList = ContextCompat.getColorStateList(this, R.color.accent_green_bg)
@@ -3736,14 +3905,90 @@ class MainActivity : AppCompatActivity() {
                 val manualTag = if (tx.isManual) " (Manual)" else ""
                 itemBinding.tvTxSubtitle.text = "${timeFormat.format(Date(tx.timestamp))}$manualTag$refText$senderText$noteText"
 
-                // Click en cualquier transacción para editar o eliminar registro
+                // Click en cualquier transacción para completar monto pendiente o editar/eliminar
                 itemBinding.root.setOnClickListener {
-                    showEditTransactionDialog(tx)
+                    if (isPendingAmount) {
+                        showCompletePendingAmountDialog(tx)
+                    } else {
+                        showEditTransactionDialog(tx)
+                    }
                 }
 
                 binding.layoutTransactionsContainer.addView(itemBinding.root)
             }
         }
+    }
+
+    /**
+     * Bottom Sheet estilo DaviPlata ("Opciones para cobrar") al tocar el botón circular Cobrar.
+     */
+    private fun showWalletQrOptionsSheet() {
+        val sheet = BottomSheetDialog(this)
+        val sheetBinding = DialogWalletQrOptionsBinding.inflate(layoutInflater)
+        sheet.setContentView(sheetBinding.root)
+
+        sheetBinding.optWalletShowQr.setOnClickListener {
+            sheet.dismiss()
+            binding.bottomNavigation.selectedItemId = R.id.nav_cashier
+        }
+        sheetBinding.optWalletChargeWhatsapp.setOnClickListener {
+            sheet.dismiss()
+            showWhatsAppChargeDialog()
+        }
+        sheetBinding.optWalletManualIncome.setOnClickListener {
+            sheet.dismiss()
+            showAddIncomeDialog()
+        }
+
+        sheet.show()
+    }
+
+    /**
+     * Diálogo ultrarrápido de 1 campo para completar el monto de un pago recibido por Llaves (Bre-B -> DaviPlata)
+     * cuya notificación bancaria no incluía la cifra.
+     */
+    private fun showCompletePendingAmountDialog(tx: Transaction) {
+        val countryProfile = PreferencesHelper.getCountryProfile(this)
+        val profile = PreferencesHelper.getUserProfile(this)
+        val input = EditText(this).apply {
+            hint = "Ej: 25000"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            textSize = 22f
+            setPadding(48, 32, 48, 32)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("🔑 Completar monto (${tx.bankName.ifBlank { "Bre-B" }})")
+            .setMessage("DaviPlata confirmó que recibiste plata por Llaves sin indicar el valor. Escribe el monto en ${countryProfile.localCurrencyCode}:")
+            .setView(input)
+            .setPositiveButton("Guardar en Billetera") { _, _ ->
+                val raw = input.text?.toString()?.trim()?.replace(",", ".") ?: ""
+                val amount = raw.toDoubleOrNull()
+                if (amount == null || amount <= 0.0) {
+                    Toast.makeText(this, "Ingresa un monto válido mayor a 0", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val amountUsd = if (countryProfile.supportsExchangeRate && profile.bcvRate > 0) {
+                    amount / profile.bcvRate
+                } else {
+                    amount
+                }
+                val updated = tx.copy(
+                    amount = amount,
+                    amountUsd = amountUsd,
+                    category = TransactionCategories.INCOME_AUTO_PAGO_MOVIL,
+                    note = "Pago recibido por Llaves (${tx.bankName}) • Monto completado manualmente"
+                )
+                dbHelper.updateTransaction(updated)
+                loadTodayLedger()
+                Toast.makeText(this, "✅ Monto guardado en tu billetera", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("Eliminar") { _, _ ->
+                dbHelper.deleteTransaction(tx.id)
+                loadTodayLedger()
+            }
+            .setNegativeButton("Después", null)
+            .show()
     }
 
     private fun showAddIncomeDialog() {
@@ -6753,13 +6998,13 @@ class MainActivity : AppCompatActivity() {
 
                 wBinding.tvWizardPhoneLabel.text = when (cProf.code) {
                     CountryCode.VE -> "2. Teléfono afiliado a Pago Móvil:"
-                    CountryCode.CO -> "2. Celular Nequi / DaviPlata o Cuenta:"
+                    CountryCode.CO -> "2. Tu Llave Bre-B (@usuario, correo o celular):"
                     CountryCode.AR -> "2. Celular o Alias / CVU de cobro:"
                 }
-                wBinding.etWizardPhone.inputType = if (cProf.code == CountryCode.AR) {
-                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                } else {
-                    InputType.TYPE_CLASS_PHONE
+                wBinding.etWizardPhone.inputType = when (cProf.code) {
+                    CountryCode.CO -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    CountryCode.AR -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    CountryCode.VE -> InputType.TYPE_CLASS_PHONE
                 }
                 val cleanPhoneHint = cProf.phonePlaceholder.removePrefix("Ej: ").removePrefix("ej. ").trim()
                 val cleanIdHint = cProf.nationalIdPlaceholder.removePrefix("Ej: ").removePrefix("ej. ").trim()

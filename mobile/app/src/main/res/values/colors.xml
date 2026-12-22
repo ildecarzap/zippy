@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Brand Primary (Fintech Electric Cobalt #1C5ADD) -->
-    <color name="brand_primary">#1C5ADD</color>
-    <color name="brand_primary_hover">#1648B0</color>
-    <color name="brand_primary_subtle">#EFF6FF</color>
+    <!-- Brand Primary (Zeasy Mint Emerald #059669 — Wallet Amigable) -->
+    <color name="brand_primary">#059669</color>
+    <color name="brand_primary_hover">#047857</color>
+    <color name="brand_primary_subtle">#ECFDF5</color>
 
     <!-- Header & App Bar Surface (Blanco puro en Modo Claro) -->
     <color name="primary">#FFFFFF</color>
-    <color name="primary_light">#F8FAFC</color>
-    <color name="accent_cyan">#1C5ADD</color>
-    <color name="accent_cyan_light">#3B82F6</color>
-    <color name="accent_cyan_bg">#EFF6FF</color>
-    <color name="accent_blue">#1C5ADD</color>
-    <color name="accent_blue_bg">#EFF6FF</color>
+    <color name="primary_light">#F6FAF8</color>
+    <color name="accent_cyan">#059669</color>
+    <color name="accent_cyan_light">#10B981</color>
+    <color name="accent_cyan_bg">#ECFDF5</color>
+    <color name="accent_blue">#059669</color>
+    <color name="accent_blue_bg">#ECFDF5</color>
 
     <!-- Éxito / Ingresos (Esmeralda Financiero de Alto Contraste) -->
     <color name="accent_green">#059669</color>
@@ -27,8 +27,8 @@
     <color name="warning_orange">#D97706</color>
     <color name="warning_orange_bg">#FFFBEB</color>
 
-    <!-- Superficies Modo Claro (Regla 60-30-10: Canvas #F8FAFC + Cards #FFFFFF + Bordes 1dp #E2E8F0) -->
-    <color name="background">#F8FAFC</color>
+    <!-- Superficies Modo Claro (Canvas Menta Suave #F6FAF8 + Cards #FFFFFF) -->
+    <color name="background">#F6FAF8</color>
     <color name="surface">#FFFFFF</color>
     <color name="surface_variant">#F1F5F9</color>
     <color name="border">#E2E8F0</color>
@@ -62,7 +62,7 @@
     <color name="slate_900">#0A0F1D</color>
 
     <!-- Navegación -->
-    <color name="nav_active">#1C5ADD</color>
+    <color name="nav_active">#059669</color>
     <color name="nav_inactive">#64748B</color>
 
     <!-- Billeteras Digitales y Cripto -->

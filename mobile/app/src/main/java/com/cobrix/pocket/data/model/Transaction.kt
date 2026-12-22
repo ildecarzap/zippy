@@ -8,6 +8,7 @@ enum class TransactionType {
 object TransactionCategories {
     // Ingresos
     const val INCOME_AUTO_PAGO_MOVIL = "PAGO_MOVIL"
+    const val INCOME_PENDING_AMOUNT = "PENDIENTE_MONTO"
     const val INCOME_MANUAL_PAGO_MOVIL = "PAGO_MOVIL_MANUAL"
     const val INCOME_MANUAL_EFECTIVO_BS = "EFECTIVO_BS"
     const val INCOME_MANUAL_EFECTIVO_USD = "EFECTIVO_USD"
@@ -28,6 +29,7 @@ object TransactionCategories {
     fun getCategoryDisplayName(category: String): String {
         return when (category) {
             INCOME_AUTO_PAGO_MOVIL -> "Pago Móvil (Automático)"
+            INCOME_PENDING_AMOUNT -> "Pago por Llaves (Sin monto)"
             INCOME_MANUAL_PAGO_MOVIL -> "Pago Móvil (Manual)"
             INCOME_MANUAL_EFECTIVO_BS -> "Efectivo (Bs.)"
             INCOME_MANUAL_EFECTIVO_USD -> "Efectivo ($ USD)"

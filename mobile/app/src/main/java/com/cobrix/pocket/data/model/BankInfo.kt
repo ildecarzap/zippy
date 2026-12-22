@@ -127,7 +127,14 @@ enum class BankCode(
         sudebanCode = "CO_BCOL",
         displayName = "Bancolombia",
         defaultKeywords = listOf("bancolombia", "recibiste una transferencia", "transferencia", "qr bancolombia"),
-        knownPackageNames = listOf("KT.Bancolombia", "com.todo1.mobile", "com.bancolombia.alamanov2", "com.bancolombia.personas", "co.com.bancolombia"),
+        knownPackageNames = listOf("KT.Bancolombia", "com.todo1.mobile", "com.bancolombia.personas", "co.com.bancolombia"),
+        country = CountryCode.CO
+    ),
+    CO_BREB(
+        sudebanCode = "CO_BREB",
+        displayName = "Bre-B",
+        defaultKeywords = listOf("bre-b", "breb", "usando llaves", "llaves", "recibiste plata"),
+        knownPackageNames = emptyList(),
         country = CountryCode.CO
     ),
 
@@ -202,6 +209,7 @@ enum class BankCode(
             CO_NEQUI -> pkg.contains("nequi")
             CO_DAVIPLATA -> pkg.contains("daviplata") || pkg.contains("davivienda")
             CO_BANCOLOMBIA -> pkg.contains("bancolombia") || pkg.contains("todo1")
+            CO_BREB -> pkg.contains("breb")
             AR_MERCADOPAGO -> pkg.contains("mercadopago") || pkg.contains("mercadolibre")
             AR_CUENTADNI -> pkg.contains("cuentadni") || pkg.contains("bapro")
             AR_BNA_MAS -> pkg.contains("bnamas") || pkg.contains("bna")
@@ -264,7 +272,8 @@ object BankCatalog {
     val CO_BANKS = listOf(
         BankCatalogEntry("CO_NEQUI", "Nequi Colombia", true, CountryCode.CO),
         BankCatalogEntry("CO_DAVI", "DaviPlata", true, CountryCode.CO),
-        BankCatalogEntry("CO_BCOL", "Bancolombia / A la Mano", true, CountryCode.CO)
+        BankCatalogEntry("CO_BREB", "Bre-B (Llaves)", true, CountryCode.CO),
+        BankCatalogEntry("CO_BCOL", "Bancolombia", true, CountryCode.CO)
     )
 
     val AR_BANKS = listOf(
@@ -333,6 +342,7 @@ object BankCatalog {
             "0171" -> "Activo"
             "CO_NEQUI" -> "Nequi"
             "CO_DAVI" -> "DaviPlata"
+            "CO_BREB" -> "Bre-B"
             "CO_BCOL" -> "Bancolombia"
             "CO_DAVIV" -> "Davivienda"
             "CO_BBVA" -> "BBVA CO"
@@ -362,6 +372,7 @@ object BankCatalog {
             "0138" -> android.graphics.Color.parseColor("#E65100") // Plaza
             "CO_NEQUI" -> android.graphics.Color.parseColor("#DA0081") // Nequi Magenta
             "CO_DAVI" -> android.graphics.Color.parseColor("#ED1C24") // DaviPlata Red
+            "CO_BREB" -> android.graphics.Color.parseColor("#00A86B") // Bre-B Mint Green
             "CO_BCOL" -> android.graphics.Color.parseColor("#00448D") // Bancolombia Blue
             "AR_MP" -> android.graphics.Color.parseColor("#009EE3") // Mercado Pago Cyan
             "AR_CDNI" -> android.graphics.Color.parseColor("#00875A") // Cuenta DNI Green

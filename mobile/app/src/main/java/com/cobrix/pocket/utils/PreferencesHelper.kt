@@ -272,6 +272,7 @@ object PreferencesHelper {
             CountryCode.CO -> when (bankCode) {
                 "CO_NEQUI" -> "Celular Nequi o Llave Bre-B"
                 "CO_DAVI" -> "Celular DaviPlata o Llave Bre-B"
+                "CO_BREB" -> "Llave Bre-B (@usuario, correo o celular)"
                 "CO_BCOL" -> "Nº Cuenta Bancolombia o Llave Bre-B"
                 else -> "Celular, Nº de Cuenta o Llave Bre-B"
             }
@@ -289,9 +290,10 @@ object PreferencesHelper {
                 else -> "Ej: mi.alias.cobro o CBU/CVU"
             }
             CountryCode.CO -> when (bankCode) {
-                "CO_NEQUI", "CO_DAVI" -> "Ej: 3001234567 o Llave Bre-B"
-                "CO_BCOL" -> "Ej: Ahorros 12345678901 o Llave Bre-B"
-                else -> "Ej: 3001234567 o Nº de Cuenta"
+                "CO_NEQUI", "CO_DAVI" -> "Ej: 3001234567, @llave o correo@mail.com"
+                "CO_BREB" -> "Ej: @tunegocio, correo@mail.com o 3001234567"
+                "CO_BCOL" -> "Ej: Ahorros 12345678901 o @llave"
+                else -> "Ej: @tunegocio, correo o 3001234567"
             }
             CountryCode.VE -> "Ej: 04141234567"
         }

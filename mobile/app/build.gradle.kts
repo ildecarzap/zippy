@@ -11,8 +11,8 @@ android {
         applicationId = "com.ciemtech.zeasy"
         minSdk = 24
         targetSdk = 36
-        versionCode = 27
-        versionName = "1.6.1"
+        versionCode = 28
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

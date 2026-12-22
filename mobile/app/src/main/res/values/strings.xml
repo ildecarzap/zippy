@@ -1,8 +1,8 @@
 <resources>
     <string name="app_name">Zeasy</string>
-    <string name="nav_cashier">Cobrar</string>
-    <string name="nav_ledger">Jornada</string>
-    <string name="nav_debtors">Libreta</string>
+    <string name="nav_cashier">Cobrar QR</string>
+    <string name="nav_ledger">Inicio</string>
+    <string name="nav_debtors">Fiados</string>
     <string name="nav_settings">Ajustes</string>
 
     <!-- Libreta de Clientes / Fiados -->
