@@ -60,6 +60,7 @@ class PocketNotificationListenerService : NotificationListenerService() {
         const val EXTRA_IS_OUTGOING = "extra_is_outgoing"
         const val EXTRA_IS_AMOUNT_PENDING = "extra_is_amount_pending"
         const val EXTRA_TX_ID = "extra_tx_id"
+        const val EXTRA_AMBIGUOUS_DEBTOR_IDS = "extra_ambiguous_debtor_ids"
         const val EXTRA_EXPECTED_AMOUNT = "extra_expected_amount"
         const val EXTRA_MISSING_AMOUNT = "extra_missing_amount"
         private const val CHANNEL_ID = "cobrix_pocket_alerts"
@@ -596,15 +597,21 @@ class PocketNotificationListenerService : NotificationListenerService() {
             "Detectado automáticamente de ${parsedPayment.bancoCodigo.displayName}"
         }
 
-        // 6. Verificar Conciliación Automática con Libreta de Fiados (por monto exacto con céntimos adicionales - Función PRO)
-        val concilMatch = if (!isUsdt && PlanCapabilityManager.canUseAutoConciliation(this)) {
-            dbHelper.findDebtorForAutoConciliation(
+        // 6. Verificar Conciliación Automática con Libreta de Fiados
+        // (En Colombia: pesos enteros + nombre/teléfono o pregunta al usuario si hay empate; en VE/AR: céntimos)
+        val concilResolution = if (!isUsdt && PlanCapabilityManager.canUseAutoConciliation(this)) {
+            dbHelper.resolveDebtorConciliation(
                 context = this,
                 amountVes = amountVes,
                 bcvRate = effectiveRate,
-                senderPhone = parsedPayment.telefonoOrigen
+                senderPhone = parsedPayment.telefonoOrigen,
+                senderHintText = parsedPayment.textoCrudo
             )
-        } else null
+        } else {
+            PocketDatabaseHelper.ConciliationResolution()
+        }
+        val concilMatch = concilResolution.match
+        val ambiguousDebtors = concilResolution.ambiguousDebtors
         val matchedDebtor = concilMatch?.debtor
 
         val finalSenderDetails = if (matchedDebtor != null) {
@@ -730,6 +737,19 @@ class PocketNotificationListenerService : NotificationListenerService() {
             missingAmount = chargeMismatch?.missingAmount ?: 0.0
         )
 
+        // Si hubo empate de montos entre varios deudores (ej. Colombia pesos redondos), guardar para preguntar al usuario
+        if (matchedDebtor == null && ambiguousDebtors.isNotEmpty() && insertedTxId > 0L) {
+            PreferencesHelper.savePendingAmbiguousConciliation(
+                context = this,
+                txId = insertedTxId,
+                amountLocal = amountVes,
+                amountUsd = amountUsd,
+                bankName = displayBankName,
+                reference = parsedPayment.referenciaUltimos4,
+                debtorIds = ambiguousDebtors.map { it.id }
+            )
+        }
+
         // 10. Notificar a la UI (MainActivity / FullScreenQrActivity) con package explícito para Android 14+
         val broadcastIntent = Intent(ACTION_PAYMENT_RECEIVED).apply {
             setPackage(this@PocketNotificationListenerService.packageName)
@@ -740,6 +760,10 @@ class PocketNotificationListenerService : NotificationListenerService() {
             putExtra(EXTRA_BANK, displayBankName)
             putExtra(EXTRA_PHONE, finalSenderDetails)
             putExtra(EXTRA_RECONCILED_DEBTOR, matchedDebtor?.name ?: "")
+            putExtra(EXTRA_TX_ID, insertedTxId)
+            if (ambiguousDebtors.isNotEmpty()) {
+                putExtra(EXTRA_AMBIGUOUS_DEBTOR_IDS, ambiguousDebtors.map { it.id }.toLongArray())
+            }
             putExtra(EXTRA_EXPECTED_AMOUNT, chargeMismatch?.expectedAmount ?: 0.0)
             putExtra(EXTRA_MISSING_AMOUNT, chargeMismatch?.missingAmount ?: 0.0)
         }

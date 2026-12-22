@@ -935,6 +935,52 @@ object PreferencesHelper {
         getPrefs(context).edit().remove("pending_concil_${debtorId}").apply()
     }
 
+    data class PendingAmbiguousConciliation(
+        val txId: Long,
+        val amountLocal: Double,
+        val amountUsd: Double,
+        val bankName: String,
+        val reference: String,
+        val debtorIds: List<Long>
+    )
+
+    /**
+     * Guarda una conciliación ambigua (cuando varios deudores en Colombia deben el mismo monto exacto)
+     * para preguntarle al usuario en cuanto abra Zeasy a cuál cliente asignarle el abono.
+     */
+    fun savePendingAmbiguousConciliation(
+        context: Context,
+        txId: Long,
+        amountLocal: Double,
+        amountUsd: Double,
+        bankName: String,
+        reference: String,
+        debtorIds: List<Long>
+    ) {
+        if (debtorIds.isEmpty()) return
+        val idsStr = debtorIds.joinToString(",")
+        getPrefs(context).edit()
+            .putString("pending_ambiguous_concil", "$txId|$amountLocal|$amountUsd|${bankName.replace("|", "")}|${reference.replace("|", "")}|$idsStr|${System.currentTimeMillis()}")
+            .apply()
+    }
+
+    fun getAndClearPendingAmbiguousConciliation(context: Context): PendingAmbiguousConciliation? {
+        val prefs = getPrefs(context)
+        val raw = prefs.getString("pending_ambiguous_concil", null) ?: return null
+        prefs.edit().remove("pending_ambiguous_concil").apply()
+        val parts = raw.split("|")
+        if (parts.size < 7) return null
+        val txId = parts[0].toLongOrNull() ?: return null
+        val amountLocal = parts[1].toDoubleOrNull() ?: return null
+        val amountUsd = parts[2].toDoubleOrNull() ?: return null
+        val bankName = parts[3]
+        val reference = parts[4]
+        val debtorIds = parts[5].split(",").mapNotNull { it.toLongOrNull() }
+        val ts = parts[6].toLongOrNull() ?: return null
+        if (debtorIds.isEmpty() || (System.currentTimeMillis() - ts) > 24L * 60 * 60 * 1000L) return null
+        return PendingAmbiguousConciliation(txId, amountLocal, amountUsd, bankName, reference, debtorIds)
+    }
+
     // --- GESTIÓN MULTIPAÍS (VENEZUELA, COLOMBIA, ARGENTINA) Y ASISTENTE PASO A PASO ---
     private const val KEY_COUNTRY_CODE = "pref_country_code"
     private const val KEY_COUNTRY_SELECTED_INITIAL = "pref_country_selected_initial"

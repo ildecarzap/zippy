@@ -758,6 +758,107 @@ class PocketDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABAS
         val isPartialAgreed: Boolean = false
     )
 
+    data class ConciliationResolution(
+        val match: ConciliationMatch? = null,
+        val ambiguousDebtors: List<Debtor> = emptyList()
+    )
+
+    private fun normalizeNameForMatch(raw: String): String {
+        val noAccents = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+        return noAccents.lowercase(java.util.Locale.ROOT)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun matchesDebtorBySender(debtor: Debtor, cleanSenderPhone: String, senderHintText: String): Boolean {
+        if (cleanSenderPhone.length >= 7) {
+            val dPhone = debtor.phone?.replace(Regex("[^0-9]"), "") ?: ""
+            if (dPhone.endsWith(cleanSenderPhone)) return true
+        }
+        val normHint = normalizeNameForMatch(senderHintText)
+        val normDebtor = normalizeNameForMatch(debtor.name)
+        if (normHint.isNotBlank() && normDebtor.length >= 3) {
+            if (normHint.contains(normDebtor)) return true
+            val tokens = normDebtor.split(" ").filter { it.length >= 3 }
+            if (tokens.size >= 2 && tokens.all { normHint.contains(it) }) return true
+        }
+        return false
+    }
+
+    /**
+     * Resuelve la conciliación automática de un pago recibido:
+     * - En Colombia (COP): trabaja con pesos enteros redondeados (sin céntimos). Si coincide con 1 único deudor
+     *   (por acuerdo pendiente, saldo exacto, o desempate por nombre/teléfono), concilia automáticamente.
+     *   Si hay 2 o más deudores con el mismo monto y no se puede desempatar, retorna ambiguousDebtors
+     *   para que Zeasy le pregunte al usuario a cuál cliente asignarlo.
+     * - En Venezuela / Argentina: mantiene la conciliación por céntimos exacta.
+     */
+    fun resolveDebtorConciliation(
+        context: Context,
+        amountVes: Double,
+        bcvRate: Double,
+        senderPhone: String? = null,
+        senderHintText: String? = null
+    ): ConciliationResolution {
+        if (amountVes <= 0.0 || bcvRate <= 0.0) return ConciliationResolution()
+        val activeDebtors = getAllDebtors().filter { it.isDebtor }
+        if (activeDebtors.isEmpty()) return ConciliationResolution()
+
+        val country = com.cobrix.pocket.utils.PreferencesHelper.getCountryCode(context)
+        val cleanSenderPhone = senderPhone?.replace(Regex("[^0-9]"), "")?.takeLast(7) ?: ""
+        val hintText = listOfNotNull(senderPhone, senderHintText).joinToString(" ")
+
+        if (country == com.cobrix.pocket.data.model.CountryCode.CO) {
+            val receivedPesos = Math.round(amountVes)
+
+            // 0. Acuerdos pendientes enviados por WhatsApp (en pesos enteros, tolerancia ±1 peso por redondeo)
+            val agreedMatches = activeDebtors.mapNotNull { debtor ->
+                val pending = com.cobrix.pocket.utils.PreferencesHelper.getPendingDebtorConciliation(context, debtor.id)
+                if (pending != null && Math.abs(receivedPesos - Math.round(pending.first)) <= 1L) {
+                    ConciliationMatch(
+                        debtor = debtor,
+                        discountUsd = pending.second,
+                        isPartialAgreed = pending.second < debtor.debtAmountUsd - 0.5
+                    )
+                } else null
+            }
+            if (agreedMatches.size == 1) {
+                return ConciliationResolution(match = agreedMatches.first())
+            } else if (agreedMatches.size > 1) {
+                val disambiguated = agreedMatches.filter { matchesDebtorBySender(it.debtor, cleanSenderPhone, hintText) }
+                if (disambiguated.size == 1) {
+                    return ConciliationResolution(match = disambiguated.first())
+                }
+                return ConciliationResolution(ambiguousDebtors = agreedMatches.map { it.debtor })
+            }
+
+            // 1. Deuda total exacta en pesos enteros (tolerancia ±1 peso por redondeo bancario colombiano)
+            val exactWholeMatches = activeDebtors.filter { debtor ->
+                val debtPesos = Math.round(debtor.getEquivalentVes(bcvRate))
+                debtPesos > 0L && Math.abs(receivedPesos - debtPesos) <= 1L
+            }
+            if (exactWholeMatches.size == 1) {
+                val d = exactWholeMatches.first()
+                return ConciliationResolution(match = ConciliationMatch(debtor = d, discountUsd = d.debtAmountUsd, isPartialAgreed = false))
+            } else if (exactWholeMatches.size > 1) {
+                val disambiguated = exactWholeMatches.filter { matchesDebtorBySender(it, cleanSenderPhone, hintText) }
+                if (disambiguated.size == 1) {
+                    val d = disambiguated.first()
+                    return ConciliationResolution(match = ConciliationMatch(debtor = d, discountUsd = d.debtAmountUsd, isPartialAgreed = false))
+                }
+                return ConciliationResolution(ambiguousDebtors = exactWholeMatches)
+            }
+
+            return ConciliationResolution()
+        }
+
+        // Venezuela / Argentina: conciliación clásica por céntimos
+        val directMatch = findDebtorForAutoConciliation(context, amountVes, bcvRate, senderPhone)
+        return ConciliationResolution(match = directMatch)
+    }
+
     /**
      * Busca automáticamente un deudor activo cuyo monto exacto de conciliación (Equivalente BCV + céntimos,
      * o un abono parcial acordado con céntimos) coincida con el Pago Móvil recibido.

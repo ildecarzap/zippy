@@ -460,6 +460,8 @@ class MainActivity : AppCompatActivity() {
                 val bank = intent.getStringExtra(PocketNotificationListenerService.EXTRA_BANK) ?: ""
                 val phone = intent.getStringExtra(PocketNotificationListenerService.EXTRA_PHONE) ?: ""
                 val reconciledDebtor = intent.getStringExtra(PocketNotificationListenerService.EXTRA_RECONCILED_DEBTOR) ?: ""
+                val txId = intent.getLongExtra(PocketNotificationListenerService.EXTRA_TX_ID, -1L)
+                val ambiguousIds = intent.getLongArrayExtra(PocketNotificationListenerService.EXTRA_AMBIGUOUS_DEBTOR_IDS)?.toList().orEmpty()
                 val expectedAmt = intent.getDoubleExtra(PocketNotificationListenerService.EXTRA_EXPECTED_AMOUNT, 0.0)
                 val missingAmt = intent.getDoubleExtra(PocketNotificationListenerService.EXTRA_MISSING_AMOUNT, 0.0)
 
@@ -470,11 +472,14 @@ class MainActivity : AppCompatActivity() {
                     if (reconciledDebtor.isNotEmpty()) {
                         Toast.makeText(
                             this@MainActivity,
-                            "✅ ¡Pago Móvil conciliado automáticamente con el fiado de $reconciledDebtor!",
+                            "✅ ¡Pago conciliado automáticamente con el fiado de $reconciledDebtor!",
                             Toast.LENGTH_LONG
                         ).show()
                     }
-                    if (PreferencesHelper.isCelebrationScreenEnabled(this@MainActivity) && (amount > 0.0 || amountUsd > 0.0)) {
+                    if (ambiguousIds.isNotEmpty() && txId > 0L) {
+                        PreferencesHelper.getAndClearPendingAmbiguousConciliation(this@MainActivity)
+                        showAmbiguousConciliationDialog(txId, amount, amountUsd, bank, ref, ambiguousIds)
+                    } else if (PreferencesHelper.isCelebrationScreenEnabled(this@MainActivity) && (amount > 0.0 || amountUsd > 0.0)) {
                         showPaymentCelebrationDialog(amount, ref, bank, phone, amountUsd, isCrypto, expectedAmt, missingAmt)
                     } else if (reconciledDebtor.isEmpty()) {
                         Toast.makeText(this@MainActivity, "🎉 ¡Nuevo pago registrado en caja!", Toast.LENGTH_LONG).show()
@@ -663,8 +668,18 @@ class MainActivity : AppCompatActivity() {
         // Sincronización periódica automática de Tasa BCV Oficial
         autoSyncBcvRateDaily()
 
-        // Verificar si llegó un pago mientras la pantalla estaba apagada o en otra app
-        if (PreferencesHelper.isCelebrationScreenEnabled(this)) {
+        // Si hubo empate de montos entre varios deudores mientras la app estaba en segundo plano, preguntar al usuario
+        val pendingAmbiguous = PreferencesHelper.getAndClearPendingAmbiguousConciliation(this)
+        if (pendingAmbiguous != null) {
+            showAmbiguousConciliationDialog(
+                txId = pendingAmbiguous.txId,
+                amountLocal = pendingAmbiguous.amountLocal,
+                amountUsd = pendingAmbiguous.amountUsd,
+                bankName = pendingAmbiguous.bankName,
+                reference = pendingAmbiguous.reference,
+                debtorIds = pendingAmbiguous.debtorIds
+            )
+        } else if (PreferencesHelper.isCelebrationScreenEnabled(this)) {
             val pending = PreferencesHelper.getAndClearPendingCelebration(this)
             if (pending != null && (pending.amount > 0.0 || pending.amountUsd > 0.0)) {
                 showPaymentCelebrationDialog(
@@ -3202,13 +3217,25 @@ class MainActivity : AppCompatActivity() {
         if (debtor.isDebtor) {
             val totalUsd = debtor.debtAmountUsd
             val totalVes = debtor.getEquivalentVes(rate)
-            val totalConcilVes = if (autoConcilAllowed) debtor.getConciliationVes(rate) else totalVes
+            val isColombia = countryProfile.code == CountryCode.CO
+            val totalConcilVes = when {
+                isColombia -> Math.round(totalVes).toDouble()
+                autoConcilAllowed -> debtor.getConciliationVes(rate)
+                else -> totalVes
+            }
 
             val firstOption = if (countryProfile.supportsExchangeRate) {
                 String.format(
                     Locale.US,
                     "💵 Cobrar Deuda Total ($%.2f USD → Bs. %.2f)",
                     totalUsd,
+                    totalConcilVes
+                )
+            } else if (isColombia) {
+                String.format(
+                    Locale.US,
+                    "💵 Cobrar Deuda Total (%s %.0f)",
+                    countryProfile.localCurrencySymbol,
                     totalConcilVes
                 )
             } else {
@@ -3241,7 +3268,7 @@ class MainActivity : AppCompatActivity() {
                             bankCode = targetBankCode,
                             conciliationCents = debtor.conciliationCents,
                             requestedAmountUsd = null,
-                            includeConciliationCents = autoConcilAllowed,
+                            includeConciliationCents = autoConcilAllowed && !isColombia,
                             countryProfile = countryProfile,
                             hasQr = (qrUri != null),
                             accountIdentifier = PreferencesHelper.getBankAccountIdentifier(this, targetBankCode)
@@ -3306,12 +3333,17 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "Ingresa un monto válido mayor a 0", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                val baseVes = if (countryProfile.supportsExchangeRate) Math.round(partialUsd * rate * 100.0) / 100.0 else partialUsd
+                val isColombia = countryProfile.code == CountryCode.CO
+                val baseVes = when {
+                    countryProfile.supportsExchangeRate -> Math.round(partialUsd * rate * 100.0) / 100.0
+                    isColombia -> Math.round(partialUsd).toDouble()
+                    else -> partialUsd
+                }
                 val exactConcilVes = if (autoConcilAllowed && countryProfile.supportsExchangeRate) {
                     Math.round((baseVes + debtor.conciliationCents) * 100.0) / 100.0
                 } else baseVes
 
-                if (autoConcilAllowed && countryProfile.supportsExchangeRate) {
+                if (autoConcilAllowed && (countryProfile.supportsExchangeRate || isColombia)) {
                     PreferencesHelper.savePendingDebtorConciliation(this, debtor.id, exactConcilVes, partialUsd)
                 }
 
@@ -3324,7 +3356,7 @@ class MainActivity : AppCompatActivity() {
                     bankCode = targetBankCode,
                     conciliationCents = debtor.conciliationCents,
                     requestedAmountUsd = partialUsd,
-                    includeConciliationCents = autoConcilAllowed,
+                    includeConciliationCents = autoConcilAllowed && !isColombia,
                     countryProfile = countryProfile,
                     hasQr = (qrUri != null),
                     accountIdentifier = PreferencesHelper.getBankAccountIdentifier(this, targetBankCode)
@@ -3988,6 +4020,76 @@ class MainActivity : AppCompatActivity() {
                 loadTodayLedger()
             }
             .setNegativeButton("Después", null)
+            .show()
+    }
+
+    /**
+     * Cuando en Colombia (pesos redondos) llega un pago que coincide con el monto adeudado por 2 o más clientes,
+     * Zeasy le pregunta al usuario a cuál cliente corresponde para conciliarlo en 1 toque.
+     */
+    private fun showAmbiguousConciliationDialog(
+        txId: Long,
+        amountLocal: Double,
+        amountUsd: Double,
+        bankName: String,
+        reference: String,
+        debtorIds: List<Long>
+    ) {
+        val countryProfile = PreferencesHelper.getCountryProfile(this)
+        val profile = PreferencesHelper.getUserProfile(this)
+        val effectiveRate = if (countryProfile.supportsExchangeRate && profile.bcvRate > 0) profile.bcvRate else 1.0
+        val candidates = dbHelper.getAllDebtors().filter { it.id in debtorIds && it.isDebtor }
+        if (candidates.isEmpty()) return
+
+        val amountStr = if (countryProfile.code == CountryCode.CO) {
+            String.format(Locale.US, "%s %.0f", countryProfile.localCurrencySymbol, amountLocal)
+        } else {
+            String.format(Locale.US, "%s %.2f", countryProfile.localCurrencySymbol, amountLocal)
+        }
+
+        val labels = candidates.map { d ->
+            val debtStr = if (countryProfile.code == CountryCode.CO) {
+                String.format(Locale.US, "%s %.0f", countryProfile.localCurrencySymbol, d.debtAmountUsd)
+            } else {
+                String.format(Locale.US, "%s %.2f", countryProfile.localCurrencySymbol, d.debtAmountUsd)
+            }
+            "👤 ${d.name}  (Debe: $debtStr)"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("📒 ¿A qué cliente le abonamos $amountStr?")
+            .setItems(labels) { _, index ->
+                val chosen = candidates[index]
+                val discount = if (countryProfile.supportsExchangeRate) amountUsd else amountLocal
+                dbHelper.addPayment(
+                    debtorId = chosen.id,
+                    amountUsd = discount,
+                    amountVes = amountLocal,
+                    bcvRate = effectiveRate,
+                    matchedTxId = txId,
+                    notes = "Conciliación seleccionada (${bankName.ifBlank { "Transferencia" }} • Ref: $reference)"
+                )
+                PreferencesHelper.clearPendingDebtorConciliation(this, chosen.id)
+
+                // Actualizar la transacción original como Abono de Fiado
+                val now = System.currentTimeMillis()
+                val existingTx = dbHelper.getTransactionsBetween(now - 86_400_000L, now + 60_000L)
+                    .firstOrNull { it.id == txId }
+                if (existingTx != null) {
+                    dbHelper.updateTransaction(
+                        existingTx.copy(
+                            senderName = if (existingTx.senderName.isBlank()) chosen.name else "${chosen.name} (${existingTx.senderName})",
+                            category = TransactionCategories.INCOME_ABONO_FIADO,
+                            note = "${existingTx.note} • ✅ Fiado conciliado: ${chosen.name}"
+                        )
+                    )
+                }
+
+                loadTodayLedger()
+                loadDebtors()
+                Toast.makeText(this, "✅ Pago conciliado con ${chosen.name}", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("No es un fiado (dejar como venta)", null)
             .show()
     }
 
